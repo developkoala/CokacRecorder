@@ -2,192 +2,955 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CokacRecorder — screen recording as simple as copying a screenshot</title>
-<meta name="description" content="A macOS menu bar app: press ⌃⌥⌘R to record the screen, press it again and the MP4 is on your clipboard, ready to paste.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CokacRecorder — Record. Stop. ⌘V.</title>
+<meta name="description" content="A macOS menu bar app: press ⌃⌥⌘R to record the screen, press it again and the MP4 is on your clipboard as a file, ready to paste.">
+<meta name="theme-color" content="#08080a">
 <link rel="icon" type="image/png" href="assets/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<meta property="og:title" content="CokacRecorder">
-<meta property="og:description" content="Press ⌃⌥⌘R to record the screen. Press it again and the MP4 is on your clipboard.">
+<meta property="og:title" content="CokacRecorder — Record. Stop. ⌘V.">
+<meta property="og:description" content="Press ⌃⌥⌘R to record the screen. Press it again and the MP4 is on your clipboard as a file.">
 <meta property="og:image" content="assets/icon-512.png">
 <style>
-  :root {
-    --bg: #0d0b1a;
-    --bg-2: #15122a;
-    --card: rgba(255, 255, 255, 0.04);
-    --line: rgba(255, 255, 255, 0.09);
-    --text: #f2f0fa;
-    --muted: #a9a3c4;
-    --accent: #7c4dff;
-    --accent-2: #b14dff;
-    --rec: #ff3b30;
-    --radius: 16px;
-    color-scheme: dark;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #f7f6fc;
-      --bg-2: #efecfa;
-      --card: #ffffff;
-      --line: rgba(30, 20, 80, 0.1);
-      --text: #17132e;
-      --muted: #5d577a;
-      color-scheme: light;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Hiragino Sans", "PingFang SC", "Segoe UI", "Noto Sans", sans-serif;
-    background: radial-gradient(1200px 600px at 50% -10%, rgba(124, 77, 255, 0.28), transparent 70%), var(--bg);
-    color: var(--text);
-    line-height: 1.6;
-  }
-  a { color: inherit; }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
-  header.top { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
-  .brand img { width: 28px; height: 28px; }
-  .langs { display: flex; gap: 4px; }
-  .langs button {
-    background: transparent; border: 1px solid var(--line); color: var(--muted);
-    padding: 4px 10px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer;
-  }
-  .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+/* ============================================================
+   Tokens
+   ============================================================ */
+:root {
+  --bg: #08080a;
+  --bg-1: #0e0e11;
+  --bg-2: #141418;
+  --ink: #f5f5f7;
+  --mute: rgba(245, 245, 247, 0.62);
+  --dim: rgba(245, 245, 247, 0.4);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  --rec: #ff3b30;
+  --rec-glow: rgba(255, 59, 48, 0.45);
+  --yellow: #ffd60a;
+  --orange: #ff9f0a;
+  --blue: #0a84ff;
+  --green: #30d158;
+  --violet: #8e6bff;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Apple SD Gothic Neo", "Hiragino Sans", "PingFang SC", "Segoe UI", "Noto Sans", "Noto Sans KR", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --r: 22px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+html:lang(ko) body, html:lang(ja) body { word-break: keep-all; overflow-wrap: anywhere; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); line-height: 1.55; font-size: 17px;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+::selection { background: var(--rec); color: #fff; }
+.wrap { width: min(1200px, 100% - 48px); margin: 0 auto; }
+@media (max-width: 600px) { .wrap { width: calc(100% - 32px); } }
 
-  .hero { text-align: center; padding: 48px 0 56px; }
-  .hero img.icon { width: 148px; height: 148px; filter: drop-shadow(0 18px 40px rgba(124, 77, 255, 0.45)); }
-  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; margin: 20px 0 12px; letter-spacing: -0.02em; }
-  .hero .tagline { font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); margin: 0 auto 32px; max-width: 680px; }
-  kbd {
-    font-family: inherit; font-weight: 600; font-size: 0.95em;
-    padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line);
-    background: var(--card); white-space: nowrap;
-  }
-  .download {
-    display: inline-flex; align-items: center; gap: 12px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff; text-decoration: none; font-weight: 700; font-size: 18px;
-    padding: 16px 28px; border-radius: 14px;
-    box-shadow: 0 12px 30px rgba(124, 77, 255, 0.4);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  .download:hover { transform: translateY(-1px); box-shadow: 0 16px 36px rgba(124, 77, 255, 0.5); }
-  .download svg { width: 22px; height: 22px; }
-  .meta { margin-top: 14px; color: var(--muted); font-size: 14px; }
-  .meta span + span::before { content: " · "; }
+/* Grain over everything, very faint */
+body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 
-  section { padding: 56px 0; border-top: 1px solid var(--line); }
-  section h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 8px; letter-spacing: -0.01em; }
-  section .lead { color: var(--muted); margin: 0 0 32px; max-width: 720px; }
+kbd, .kc {
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px;
+  font-family: var(--sans); font-weight: 600; font-size: 0.86em; line-height: 1;
+  min-width: 1.9em; padding: 0.32em 0.5em; border-radius: 0.45em;
+  background: linear-gradient(#26262b, #1a1a1e); color: var(--ink);
+  border: 1px solid var(--line-2); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 2px 0 #000;
+  white-space: nowrap; vertical-align: 0.08em; letter-spacing: 0.04em;
+}
 
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: step; }
-  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
-  .step::before {
-    counter-increment: step; content: counter(step);
-    display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 700; margin-bottom: 12px;
-  }
-  .step h3 { margin: 0 0 6px; font-size: 18px; }
-  .step p { margin: 0; color: var(--muted); }
+/* ============================================================
+   Nav
+   ============================================================ */
+.nav {
+  position: sticky; top: 0; z-index: 50;
+  backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px);
+  background: rgba(8, 8, 10, 0.62); border-bottom: 1px solid transparent; transition: border-color .3s;
+}
+.nav.scrolled { border-bottom-color: var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; text-decoration: none; }
+.brand img { width: 26px; height: 26px; }
+.nav .links { display: flex; gap: 22px; margin-left: 12px; font-size: 14px; color: var(--mute); }
+.nav .links a { text-decoration: none; transition: color .2s; }
+.nav .links a:hover { color: var(--ink); }
+.nav .spacer { flex: 1; }
+.langs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.langs button {
+  white-space: nowrap; border: 0; background: transparent; color: var(--mute); cursor: pointer;
+  padding: 4px 10px; border-radius: 999px; font-size: 12.5px; transition: background .2s, color .2s;
+}
+.langs button[aria-pressed="true"] { background: rgba(255,255,255,.12); color: var(--ink); }
+.btn-dl-sm {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px;
+  background: var(--ink); color: #000; transition: transform .2s var(--ease);
+}
+.btn-dl-sm:hover { transform: translateY(-1px); }
+@media (max-width: 860px) { .nav .links { display: none; } }
+@media (max-width: 520px) { .btn-dl-sm span, .brand span { display: none; } .nav .wrap { gap: 10px; } .langs button { padding: 4px 8px; } }
 
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .feature { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
-  .feature .ico { font-size: 22px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: rgba(124, 77, 255, 0.16); margin-bottom: 12px; }
-  .feature h3 { margin: 0 0 6px; font-size: 17px; }
-  .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+/* ============================================================
+   Hero
+   ============================================================ */
+.hero { position: relative; padding: 88px 0 40px; text-align: center; isolation: isolate; }
+.hero::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: -220px; width: 1300px; height: 900px; transform: translateX(-50%);
+  background:
+    radial-gradient(closest-side at 50% 45%, rgba(255, 59, 48, 0.20), transparent 70%),
+    radial-gradient(closest-side at 30% 60%, rgba(142, 107, 255, 0.10), transparent 70%),
+    radial-gradient(closest-side at 72% 55%, rgba(255, 159, 10, 0.08), transparent 70%);
+  filter: blur(10px); pointer-events: none;
+}
+.hero::after { /* fine grid fading out */
+  content: ""; position: absolute; z-index: -1; inset: -60px 0 0; pointer-events: none;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 64px 64px; background-position: center top;
+  mask-image: radial-gradient(ellipse 70% 55% at 50% 20%, #000 10%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 20%, #000 10%, transparent 70%);
+  opacity: .55;
+}
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mute);
+  padding: 6px 14px 6px 8px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,.03);
+}
+.eyebrow img { width: 22px; height: 22px; }
+.recdot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 0 var(--rec-glow); animation: pulse 1.8s infinite; display: inline-block; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 var(--rec-glow); } 70% { box-shadow: 0 0 0 9px rgba(255,59,48,0); } 100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); } }
+.hero h1 {
+  font-size: clamp(48px, 9.4vw, 128px); line-height: 0.95; letter-spacing: -0.055em; font-weight: 700;
+  margin: 28px 0 22px;
+}
+.hero h1 .w { display: inline-block; opacity: 0; transform: translateY(0.35em); filter: blur(8px); animation: rise 1s var(--ease) forwards; }
+.hero h1 .w:nth-child(2) { animation-delay: .12s; }
+.hero h1 .w:nth-child(3) { animation-delay: .24s; }
+@keyframes rise { to { opacity: 1; transform: none; filter: none; } }
+.hero h1 .paste {
+  background: linear-gradient(100deg, #fff 10%, #ffb3ad 45%, var(--rec) 90%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero .sub { font-size: clamp(17px, 2.1vw, 21px); color: var(--mute); max-width: 640px; margin: 0 auto 34px; letter-spacing: -0.01em; }
+.hero .sub b { color: var(--ink); font-weight: 600; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn-dl {
+  position: relative; display: inline-flex; align-items: center; gap: 12px; text-decoration: none;
+  font-weight: 650; font-size: 17px; letter-spacing: -0.01em; padding: 16px 26px; border-radius: 16px;
+  background: var(--ink); color: #000; overflow: hidden;
+  box-shadow: 0 10px 40px -8px rgba(255,59,48,.55), 0 0 0 1px rgba(255,255,255,.2) inset;
+  transition: transform .25s var(--ease), box-shadow .25s;
+}
+.btn-dl::after { /* sheen */
+  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.7) 50%, transparent 70%);
+  transition: transform .8s var(--ease);
+}
+.btn-dl:hover { transform: translateY(-2px); box-shadow: 0 16px 50px -8px rgba(255,59,48,.7), 0 0 0 1px rgba(255,255,255,.2) inset; }
+.btn-dl:hover::after { transform: translateX(120%); }
+.btn-dl svg { width: 20px; height: 20px; }
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: 10px; text-decoration: none; cursor: pointer;
+  font-weight: 600; font-size: 17px; padding: 16px 22px; border-radius: 16px;
+  border: 1px solid var(--line-2); background: rgba(255,255,255,.03); transition: background .2s;
+}
+.btn-ghost:hover { background: rgba(255,255,255,.07); }
+.meta { margin-top: 18px; color: var(--dim); font-size: 13.5px; display: flex; gap: 6px 14px; justify-content: center; flex-wrap: wrap; }
+.meta span { display: inline-flex; align-items: center; gap: 6px; }
+.meta .ok { color: var(--green); }
 
-  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
-  .panel h3 { margin: 0 0 12px; }
-  .panel ol, .panel ul { margin: 0; padding-left: 20px; }
-  .panel li { margin: 6px 0; }
-  .panel li span.note { color: var(--muted); }
+/* ============================================================
+   Stage: an interactive desktop
+   ============================================================ */
+.stage-wrap { position: relative; margin: 72px auto 0; max-width: 1200px; }
+.stage-frame {
+  position: relative; border-radius: 20px; padding: 10px; background: linear-gradient(#1b1b20, #101013);
+  box-shadow: 0 0 0 1px var(--line-2), 0 50px 120px -30px rgba(0,0,0,.9), 0 30px 80px -40px rgba(255,59,48,.35);
+  transition: box-shadow .5s;
+}
+.stage-frame.rec { box-shadow: 0 0 0 1px rgba(255,59,48,.6), 0 50px 120px -30px rgba(0,0,0,.9), 0 20px 120px -20px rgba(255,59,48,.65); }
+.stage-vp { position: relative; width: 100%; aspect-ratio: 1200 / 740; overflow: hidden; border-radius: 12px; touch-action: pan-y; }
+.stage {
+  position: absolute; left: 0; top: 0; width: 1200px; height: 740px; transform-origin: 0 0;
+  background:
+    radial-gradient(900px 600px at 15% 110%, #3a1d5e 0%, transparent 60%),
+    radial-gradient(800px 600px at 95% -10%, #5a1f2a 0%, transparent 60%),
+    radial-gradient(700px 500px at 60% 60%, #1a2448 0%, transparent 70%),
+    #0b0d18;
+  user-select: none; -webkit-user-select: none; font-size: 14px; cursor: default; overflow: hidden; text-align: left; line-height: 1.45;
+}
+/* Menu bar */
+.mb {
+  position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center; gap: 18px;
+  padding: 0 14px; font-size: 13.5px; color: rgba(255,255,255,.92);
+  background: rgba(20, 20, 28, 0.42); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); z-index: 20;
+}
+.mb .apple { width: 14px; height: 16px; opacity: .95; }
+.mb b { font-weight: 700; }
+.mb .r { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.mb .r svg { width: 16px; height: 16px; opacity: .9; }
+.mbi { /* the CokacRecorder status item */
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px; border-radius: 6px;
+  transition: background .25s;
+}
+.mbi svg { width: 17px; height: 17px; }
+.mbi .t { font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 600; display: none; }
+.mbi.rec { background: var(--rec); }
+.mbi.rec .t.on { display: inline; }
+.mbi.prep { animation: blink .5s infinite alternate; }
+@keyframes blink { to { opacity: .35; } }
+.mbi .spin { display: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; animation: spin .8s linear infinite; }
+.mbi.fin .spin { display: block; } .mbi.fin .glyph { display: none; }
+.mbi .check { display: none; color: var(--green); }
+.mbi.done .check { display: block; } .mbi.done .glyph { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
-  footer code { font-size: 12px; word-break: break-all; }
-  footer .row { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+/* Windows */
+.win {
+  position: absolute; border-radius: 12px; overflow: hidden; color: #e9e9ee;
+  background: rgba(28, 28, 34, 0.86); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 30px 70px -10px rgba(0,0,0,.65);
+}
+.win .tb { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.win .tb i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.win .tb i:nth-child(1) { background: #ff5f57; } .win .tb i:nth-child(2) { background: #febc2e; } .win .tb i:nth-child(3) { background: #28c840; }
+.win .tb span { flex: 1; text-align: center; font-weight: 600; font-size: 13px; color: rgba(255,255,255,.7); margin-right: 44px; }
+.board { left: 48px; top: 66px; width: 760px; height: 600px; }
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px; height: 470px; }
+.col { background: rgba(255,255,255,.035); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 9px; transition: background .2s, box-shadow .2s; }
+.col.hot { background: rgba(255,255,255,.08); box-shadow: 0 0 0 1px rgba(255,255,255,.14) inset; }
+.col h4 { margin: 2px 4px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.5); display: flex; justify-content: space-between; }
+.card {
+  background: #2c2c34; border-radius: 9px; padding: 10px 12px; font-size: 13.5px; line-height: 1.35;
+  box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 6px rgba(0,0,0,.25); cursor: grab; position: relative;
+}
+.card small { display: flex; gap: 6px; margin-top: 7px; }
+.card small em { font-style: normal; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.6); }
+.card small em.bug { background: rgba(255,59,48,.18); color: #ff8a82; }
+.card small em.ui { background: rgba(10,132,255,.2); color: #7cb8ff; }
+.card.lift { position: absolute; z-index: 30; cursor: grabbing; box-shadow: 0 18px 40px rgba(0,0,0,.5); transform: rotate(-2deg); width: 220px; }
+.card.ph { background: transparent; box-shadow: 0 0 0 1.5px dashed rgba(255,255,255,.2) inset; outline: 1.5px dashed rgba(255,255,255,.18); outline-offset: -1.5px; }
+.compose { position: absolute; left: 18px; right: 18px; bottom: 18px; display: flex; gap: 10px; }
+.compose input {
+  flex: 1; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: rgba(0,0,0,.25);
+  color: #fff; padding: 0 14px; font: inherit; font-size: 14px; outline: none;
+}
+.compose input:focus { border-color: rgba(10,132,255,.7); box-shadow: 0 0 0 3px rgba(10,132,255,.25); }
+.compose button { height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--blue); color: #fff; font-weight: 600; cursor: pointer; }
+.chat { left: 832px; top: 66px; width: 330px; height: 600px; display: flex; flex-direction: column; }
+.msgs { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; justify-content: flex-end; }
+.msg { max-width: 82%; padding: 8px 12px; border-radius: 16px; font-size: 13.5px; line-height: 1.4; background: #2f2f37; align-self: flex-start; }
+.msg.me { align-self: flex-end; background: var(--blue); color: #fff; }
+.msg .who { display: block; font-size: 11px; color: rgba(255,255,255,.5); margin-bottom: 2px; }
+.msg.att { padding: 6px; background: var(--blue); border-radius: 18px; animation: pop .5s var(--ease); }
+@keyframes pop { from { transform: scale(.6) translateY(30px); opacity: 0; } }
+.att canvas { display: block; width: 236px; height: 148px; border-radius: 13px; background: #000; }
+.att .fn { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; padding: 6px 6px 2px; color: rgba(255,255,255,.85); }
+.att .fn span { flex: none; }
+.att .fn b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatin { margin: 12px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; padding: 0 8px 0 14px; gap: 8px; color: rgba(255,255,255,.4); font-size: 13.5px; transition: border-color .3s, box-shadow .3s; }
+.chatin .ph { flex: 1; }
+.chatin .pk { display: none; }
+.chatin.ready { border-color: rgba(255,255,255,.4); box-shadow: 0 0 0 4px rgba(255,255,255,.06); color: #fff; }
+.chatin.ready .pk { display: inline-flex; animation: nudge 1.2s var(--ease) infinite; cursor: pointer; }
+@keyframes nudge { 50% { transform: scale(1.08); } }
+.chatin .pk { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #fff; color: #000; font-weight: 700; border: 0; }
 
-  @media (max-width: 820px) {
-    .steps, .features, .install { grid-template-columns: 1fr; }
-  }
-  @media (prefers-reduced-motion: reduce) { .download { transition: none; } }
+/* Notification banner */
+.note {
+  position: absolute; right: 16px; top: 40px; width: 340px; z-index: 40; display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 14px; border-radius: 16px; background: rgba(40, 40, 48, .82); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 20px 50px rgba(0,0,0,.5);
+  transform: translateX(380px); opacity: 0; transition: transform .6s var(--ease), opacity .4s;
+}
+.note.show { transform: none; opacity: 1; }
+.note img { width: 36px; height: 36px; }
+.note b { display: block; font-size: 13px; }
+.note span { display: block; font-size: 12.5px; color: rgba(255,255,255,.75); }
+.note code { font-family: var(--mono); font-size: 11px; color: rgba(255,255,255,.55); word-break: break-all; }
+
+/* Recording overlay: indicators, as the app draws them */
+.ov { position: absolute; inset: 0; pointer-events: none; z-index: 35; overflow: visible; }
+.lbl {
+  position: absolute; z-index: 36; pointer-events: none; padding: 2px; border-radius: 10px; background: #fff;
+  font: 700 15px/1 var(--sans); transition: opacity .8s; white-space: nowrap;
+}
+.lbl span { display: block; padding: 5px 10px; border-radius: 8px; background: rgba(0,0,0,.85); color: #fff; border: 2px solid var(--yellow); }
+.krow { position: absolute; z-index: 37; left: 0; top: 0; width: max-content; display: flex; gap: 8px; pointer-events: none; opacity: 0; filter: drop-shadow(0 0 3px rgba(0,0,0,.45)); }
+.krow.show { opacity: 1; }
+.krow.fade { opacity: 0; transition: opacity .5s 1.5s; }
+.cap { padding: 2px; border-radius: 10px; background: #fff; flex: none; }
+.cap > div {
+  display: flex; align-items: center; justify-content: center; padding: 6px 12px; border-radius: 8px; background: rgba(0,0,0,.85);
+  color: #fff; font: 700 22px/1.25 var(--mono); white-space: pre; min-height: 41px; box-sizing: border-box;
+}
+.cap.key > div { box-shadow: 0 0 0 2px var(--orange) inset; }
+.cap.press { animation: press .18s; }
+@keyframes press { 30% { transform: scale(.86); } 70% { transform: scale(1.04); } }
+.cap svg { width: 30px; height: 22px; display: block; }
+.ghost { position: absolute; z-index: 45; width: 22px; height: 30px; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.ghost.on { opacity: 1; }
+.chord {
+  position: absolute; z-index: 44; left: 50%; top: 46%; transform: translate(-50%, -50%) scale(.9); display: flex; gap: 10px;
+  padding: 16px 20px; border-radius: 22px; background: rgba(20,20,26,.72); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 30px 60px rgba(0,0,0,.5); opacity: 0; transition: opacity .3s, transform .4s var(--ease); pointer-events: none;
+}
+.chord.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.chord .kc { font-size: 34px; min-width: 64px; height: 64px; border-radius: 14px; }
+.flash { position: absolute; inset: 0; z-index: 43; pointer-events: none; background: #fff; opacity: 0; }
+.flash.go { animation: flash .5s ease-out; }
+@keyframes flash { from { opacity: .18; } }
+
+/* HUD under the stage */
+.hud { display: flex; align-items: center; gap: 14px; justify-content: space-between; margin-top: 18px; flex-wrap: wrap; }
+.status { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 15px; min-height: 40px; text-align: left; }
+.status .st { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: none; transition: background .3s; }
+.status.rec .st { background: var(--rec); animation: pulse 1.6s infinite; }
+.status.done .st { background: var(--green); }
+.status kbd { font-size: 13px; }
+.status .tm { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
+.hud .acts { display: flex; gap: 8px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-2); background: rgba(255,255,255,.04); font-size: 14px; font-weight: 600; transition: background .2s, border-color .2s, transform .2s;
+}
+.pill:hover { background: rgba(255,255,255,.09); }
+.pill.primary { background: var(--rec); border-color: transparent; color: #fff; }
+.pill.primary:hover { background: #ff5147; }
+.pill.primary.stop { background: #fff; color: #000; }
+.pill kbd { font-size: 12px; background: rgba(0,0,0,.18); border-color: rgba(255,255,255,.25); box-shadow: none; color: inherit; }
+.pill .sq { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+.pill .ci { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+
+/* ============================================================
+   Sections
+   ============================================================ */
+section.s { padding: 140px 0 40px; position: relative; }
+.kicker { font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--rec); margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+.kicker::before { content: ""; width: 18px; height: 1px; background: currentColor; }
+h2.t { font-size: clamp(36px, 5.6vw, 72px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 700; margin: 0 0 22px; max-width: 14em; }
+h2.t .g { color: var(--dim); }
+.lead { font-size: clamp(17px, 1.8vw, 20px); color: var(--mute); max-width: 640px; margin: 0; letter-spacing: -0.01em; }
+.rv { opacity: 0; transform: translateY(28px); transition: opacity 1s var(--ease), transform 1s var(--ease); }
+.rv.in { opacity: 1; transform: none; }
+.rv.d1 { transition-delay: .08s; } .rv.d2 { transition-delay: .16s; } .rv.d3 { transition-delay: .24s; } .rv.d4 { transition-delay: .32s; }
+@media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } }
+
+/* ---- Three keys ---- */
+.loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 64px; }
+.lp {
+  position: relative; border-radius: var(--r); padding: 30px 28px 28px; background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
+  border: 1px solid var(--line); overflow: hidden; min-height: 300px; display: flex; flex-direction: column;
+}
+.lp .n { font: 600 13px var(--mono); color: var(--dim); }
+.lp .keys { display: flex; gap: 8px; margin: 34px 0 30px; min-height: 64px; align-items: center; }
+.lp .keys .kc { font-size: 26px; min-width: 56px; height: 56px; border-radius: 13px; transition: transform .15s, box-shadow .15s, background .15s; }
+.lp.on .keys .kc { animation: keypress 3.6s var(--ease) infinite; }
+.lp.on .keys .kc:nth-child(2) { animation-delay: .06s; } .lp.on .keys .kc:nth-child(3) { animation-delay: .12s; } .lp.on .keys .kc:nth-child(4) { animation-delay: .18s; }
+.lp:nth-child(2).on .keys .kc { animation-delay: 1.2s; } .lp:nth-child(3).on .keys .kc { animation-delay: 2.4s; }
+@keyframes keypress { 0%, 8%, 100% { transform: none; } 3% { transform: translateY(3px); box-shadow: 0 0 0 #000, 0 0 30px var(--rec-glow); background: linear-gradient(#3a1a1a, #2a1212); border-color: rgba(255,59,48,.7); } }
+.lp h3 { font-size: 24px; letter-spacing: -0.025em; margin: 0 0 8px; }
+.lp p { margin: 0; color: var(--mute); font-size: 15.5px; }
+.lp .badge { position: absolute; right: 22px; top: 24px; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--mute); }
+.lp .badge .recdot { animation-duration: 1.2s; }
+.lp.paste .keys .kc:last-child { background: linear-gradient(#fff, #e9e9ee); color: #000; border-color: #fff; }
+.vs { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.vsc { border-radius: var(--r); border: 1px solid var(--line); padding: 26px 28px; background: rgba(255,255,255,.02); }
+.vsc h4 { margin: 0 0 16px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+.vsc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.vsc ol li { font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--mute); position: relative; }
+.vsc.old ol li::after { content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 1px; background: rgba(255,255,255,.5); transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); }
+.vsc.old.in ol li::after { transform: scaleX(1); }
+.vsc.old.in ol li { color: var(--dim); }
+.vsc.new { border-color: rgba(255,59,48,.35); background: radial-gradient(500px 200px at 0% 0%, rgba(255,59,48,.12), transparent 70%), rgba(255,255,255,.02); }
+.vsc.new ol li { color: var(--ink); border-color: rgba(255,255,255,.25); }
+.vsc .tot { margin-top: 16px; font-size: 14px; color: var(--mute); }
+.vsc .tot b { color: var(--ink); font-size: 28px; letter-spacing: -0.03em; margin-right: 6px; }
+
+/* ---- Clipboard: a file, not a path ---- */
+.clip { display: grid; grid-template-columns: 1.05fr 1fr; gap: 60px; align-items: center; margin-top: 10px; }
+.cliptoggle { display: inline-flex; padding: 4px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,.03); margin-top: 30px; }
+.cliptoggle button { border: 0; background: transparent; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--mute); transition: background .25s, color .25s; }
+.cliptoggle button[aria-pressed="true"] { background: #fff; color: #000; }
+.clipdemo {
+  position: relative; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, #141419, #0d0d10);
+  padding: 22px; min-height: 360px; overflow: hidden;
+}
+.cd-h { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.cd-h .av { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--violet), var(--blue)); }
+.cd-b { padding: 24px 0 0; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; min-height: 260px; justify-content: flex-end; }
+.bub { max-width: 90%; border-radius: 18px; padding: 10px 14px; font-size: 14px; background: #2b2b33; animation: pop .5s var(--ease); }
+.bub.path { font-family: var(--mono); font-size: 12px; color: #9ac2ff; background: #1c2333; word-break: break-all; }
+.bub.file { background: var(--blue); padding: 6px; }
+.bub.file .vid {
+  width: 260px; aspect-ratio: 16/10; border-radius: 13px; position: relative; overflow: hidden;
+  background: radial-gradient(300px 200px at 20% 120%, #3a1d5e, transparent 60%), radial-gradient(300px 200px at 100% 0%, #5a1f2a, transparent 60%), #0b0d18;
+}
+.bub.file .vid .play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255,255,255,.9); display: grid; place-items: center; }
+.bub.file .vid .play::after { content: ""; border-left: 14px solid #000; border-top: 9px solid transparent; border-bottom: 9px solid transparent; margin-left: 4px; }
+.bub.file .vid .w { position: absolute; left: 10%; top: 14%; width: 56%; height: 64%; border-radius: 6px; background: rgba(40,40,48,.9); }
+.bub.file .vid .ring { position: absolute; left: 34%; top: 40%; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff, 0 0 0 6px var(--yellow); background: rgba(255,214,10,.35); }
+.bub.file .vid .tag { position: absolute; right: 8px; bottom: 8px; font-size: 11px; font-weight: 600; background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 6px; }
+.bub.file .fn { font-size: 11.5px; padding: 6px 6px 2px; display: flex; justify-content: space-between; gap: 10px; }
+.bub.warn { background: transparent; border: 1px dashed rgba(255,255,255,.2); color: var(--mute); font-size: 13px; }
+.clippts { list-style: none; padding: 0; margin: 34px 0 0; display: grid; gap: 16px; }
+.clippts li { display: flex; gap: 14px; color: var(--mute); font-size: 15.5px; }
+.clippts li b { color: var(--ink); font-weight: 600; }
+.clippts .ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.clippts .ic svg { width: 17px; height: 17px; }
+
+/* ---- Overlays anatomy ---- */
+.anat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 64px; }
+.an { border-radius: var(--r); border: 1px solid var(--line); background: rgba(255,255,255,.02); overflow: hidden; }
+.an .viz { position: relative; height: 210px; background: radial-gradient(260px 180px at 30% 110%, rgba(58,29,94,.8), transparent 70%), radial-gradient(240px 160px at 100% 0%, rgba(90,31,42,.7), transparent 70%), #0b0d18; overflow: hidden; }
+.an .tx { padding: 20px 22px 22px; }
+.an h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -0.02em; }
+.an p { margin: 0; color: var(--mute); font-size: 14.5px; }
+.an .box { position: absolute; left: 50%; top: 50%; width: 280px; height: 210px; transform: translate(-50%, -50%); }
+.an svg.rings { position: absolute; left: 0; top: 0; width: 280px; height: 210px; overflow: visible; }
+.mini-lbl { position: absolute; padding: 2px; border-radius: 9px; background: #fff; font: 700 13px/1 var(--sans); }
+.mini-lbl span { display: block; padding: 4px 8px; border-radius: 7px; background: rgba(0,0,0,.85); color: #fff; border: 2px solid var(--yellow); }
+.an.click .ring-g { animation: clickA 2.4s infinite; transform-origin: 50% 50%; transform-box: fill-box; }
+.an.click .rip { animation: ripA 2.4s infinite; transform-origin: center; transform-box: fill-box; }
+.an.click .mini-lbl { animation: lblA 2.4s infinite; }
+@keyframes clickA { 0%, 10% { opacity: 0; } 14%, 45% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes ripA { 0%, 12% { opacity: 0; transform: scale(1); } 14% { opacity: 1; transform: scale(1); } 40%, 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes lblA { 0%, 12% { opacity: 0; } 15%, 60% { opacity: 1; } 85%, 100% { opacity: 0; } }
+.an.drag .trail { stroke-dasharray: 400; stroke-dashoffset: 400; animation: trailA 3.2s infinite; }
+.an.drag .dot { offset-path: path("M40 150 C 90 60, 160 60, 220 120"); animation: dotA 3.2s infinite; }
+.an.drag .mini-lbl { animation: dragLbl 3.2s infinite; offset-path: path("M66 124 C 116 34, 186 34, 246 94"); offset-rotate: 0deg; offset-anchor: 0% 100%; }
+.an.drag .mini-lbl span::before { content: "Drag"; animation: dragWord 3.2s infinite; }
+@keyframes trailA { 0%, 8% { stroke-dashoffset: 400; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 75%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes dotA { 0%, 8% { offset-distance: 0%; opacity: 1; } 60% { offset-distance: 100%; opacity: 1; } 72%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes dragLbl { 0%, 8% { offset-distance: 0%; opacity: 1; } 60% { offset-distance: 100%; opacity: 1; } 90%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes dragWord { 0%, 59% { content: "Drag"; } 60%, 100% { content: "Drop"; } }
+.an.keys .krow-mini { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 6px; }
+.an.keys .cap > div { font-size: 15px; min-height: 30px; padding: 4px 9px; }
+.an.keys .cap svg { width: 22px; height: 16px; }
+.an.keys .cap { opacity: 0; animation: capIn 4s infinite; }
+.an.keys .cap:nth-child(1) { animation-delay: 0s; } .an.keys .cap:nth-child(2) { animation-delay: .5s; } .an.keys .cap:nth-child(3) { animation-delay: 1.1s; } .an.keys .cap:nth-child(4) { animation-delay: 1.6s; }
+@keyframes capIn { 0% { opacity: 0; transform: scale(.8); } 4% { opacity: 1; transform: scale(1.04); } 7% { transform: none; } 60% { opacity: 1; } 75%, 100% { opacity: 0; } }
+.an.btns .b { position: absolute; width: 36px; height: 36px; border-radius: 50%; }
+.an.btns .b1 { left: 22%; top: 34%; animation: clickA 2.7s infinite; }
+.an.btns .b2 { left: 50%; top: 52%; animation: clickA 2.7s .9s infinite; }
+.an.btns .b3 { left: 74%; top: 30%; animation: clickA 2.7s 1.8s infinite; }
+.an.btns .b i { position: absolute; left: 22px; top: -30px; white-space: nowrap; font-style: normal; }
+.an.btns .b .mini-lbl { position: static; display: inline-block; }
+
+/* ---- Settings playground ---- */
+.play { display: grid; grid-template-columns: 380px 1fr; gap: 28px; margin-top: 64px; align-items: start; }
+.panel { border-radius: var(--r); border: 1px solid var(--line); background: #111115; padding: 8px 0; }
+.grp { padding: 14px 22px; border-bottom: 1px solid var(--line); }
+.grp:last-child { border-bottom: 0; }
+.grp > h5 { margin: 0 0 10px; font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; font-size: 14.5px; }
+.row label { color: var(--ink); }
+.row .v { font: 600 12px var(--mono); color: var(--mute); min-width: 42px; text-align: right; }
+.sw { position: relative; width: 40px; height: 24px; flex: none; }
+.sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.sw i { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,255,255,.16); transition: background .2s; }
+.sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.sw input:checked + i { background: var(--green); }
+.sw input:checked + i::after { transform: translateX(16px); }
+.sw input:focus-visible + i { outline: 2px solid var(--blue); outline-offset: 2px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 140px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.15); outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; cursor: pointer; }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: rgba(255,255,255,.07); }
+.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 7px; font-size: 12.5px; cursor: pointer; color: var(--mute); }
+.seg button[aria-pressed="true"] { background: rgba(255,255,255,.18); color: #fff; }
+select {
+  font: inherit; font-size: 13px; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid var(--line-2);
+  border-radius: 8px; padding: 5px 8px; max-width: 170px;
+}
+.hkfield { min-width: 104px; height: 30px; border-radius: 8px; border: 1px solid var(--line-2); background: rgba(255,255,255,.05); cursor: pointer; font: 600 14px var(--sans); letter-spacing: .06em; }
+.hkfield.listen { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(10,132,255,.3); color: var(--mute); font-weight: 500; letter-spacing: 0; font-size: 12.5px; }
+.hint { font-size: 12.5px; color: var(--dim); margin: 6px 0 0; }
+.pv-wrap { position: sticky; top: 90px; }
+.pv { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2), 0 40px 80px -30px rgba(0,0,0,.8);
+  background: radial-gradient(70% 70% at 15% 110%, #3a1d5e 0%, transparent 60%), radial-gradient(60% 70% at 95% -10%, #5a1f2a 0%, transparent 60%), radial-gradient(50% 50% at 60% 60%, #1a2448, transparent 70%), #0b0d18; }
+.pv .pmb { position: absolute; left: 0; right: 0; top: 0; height: 3.4%; min-height: 16px; background: rgba(20,20,28,.5); display: flex; align-items: center; justify-content: flex-end; padding: 0 1.4%; gap: 10px; font-size: 11px; }
+.pv .pmb .mbi { height: 80%; padding: 0 5px; gap: 4px; }
+.pv .pmb .mbi svg { width: 12px; height: 12px; }
+.pv .pmb .mbi .t { font-size: 10.5px; }
+.pv .pwin { position: absolute; left: 12%; top: 13%; width: 54%; height: 58%; border-radius: 8px; background: rgba(28,28,34,.85); box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 20px 40px rgba(0,0,0,.5); }
+.pv .pwin::before { content: ""; position: absolute; left: 10px; top: 9px; width: 34px; height: 8px; background: radial-gradient(circle at 4px 4px, #ff5f57 3.5px, transparent 4px), radial-gradient(circle at 17px 4px, #febc2e 3.5px, transparent 4px), radial-gradient(circle at 30px 4px, #28c840 3.5px, transparent 4px); }
+.pv .pwin2 { position: absolute; left: 70%; top: 18%; width: 22%; height: 52%; border-radius: 8px; background: rgba(28,28,34,.7); box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+.pv .pclick { position: absolute; left: 38%; top: 44%; width: 30px; height: 30px; margin: -15px; pointer-events: none; }
+.pv .pclick .r { position: absolute; inset: 0; border-radius: 50%; background: rgba(255,214,10,.35); box-shadow: 0 0 0 1.5px #000, 0 0 0 3px #fff, 0 0 0 4.5px var(--yellow); animation: clickA 2.4s infinite; }
+.pv .pclick .mini-lbl { left: 26px; top: -22px; animation: lblA 2.4s infinite; font-size: 11px; }
+.pv .pclick.off { display: none; }
+.pv .krow { position: absolute; opacity: 1; transition: left .35s var(--ease), top .35s var(--ease); }
+.pv .krow.off { display: none; }
+.pv .guide { position: absolute; border: 1px dashed rgba(255,255,255,.18); pointer-events: none; border-radius: 6px; opacity: 0; transition: opacity .3s; }
+.pv.adjusting .guide { opacity: 1; }
+.pv-cap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--mute); transition: opacity .3s; }
+.chip b { color: var(--ink); font-weight: 600; }
+.chip.off { opacity: .35; text-decoration: line-through; }
+.chip .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 11px; }
+.chip .bars i { width: 2px; background: var(--green); border-radius: 1px; animation: bar 1s infinite ease-in-out alternate; }
+.chip .bars i:nth-child(2) { animation-delay: .2s; } .chip .bars i:nth-child(3) { animation-delay: .4s; } .chip .bars i:nth-child(4) { animation-delay: .1s; }
+.chip.off .bars i { animation: none; height: 2px; }
+@keyframes bar { from { height: 2px; } to { height: 11px; } }
+.disk { margin-top: 14px; border-radius: 14px; border: 1px solid var(--line); padding: 14px 16px; font-size: 13.5px; color: var(--mute); }
+.disk .bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); margin: 10px 0 8px; overflow: hidden; }
+.disk .bar i { position: absolute; top: 0; bottom: 0; left: 0; background: linear-gradient(90deg, var(--rec), var(--orange)); border-radius: 4px; transition: width .5s var(--ease); }
+.disk .ends { display: flex; justify-content: space-between; font: 600 11px var(--mono); color: var(--dim); }
+.disk .bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; transition: left .5s var(--ease); }
+
+/* ---- Bento ---- */
+.bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; margin-top: 64px; }
+.bx { position: relative; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.012)); padding: 26px; overflow: hidden; min-height: 280px; display: flex; flex-direction: column; justify-content: flex-end; }
+.bx h3 { font-size: 21px; letter-spacing: -0.025em; margin: 0 0 6px; }
+.bx p { margin: 0; color: var(--mute); font-size: 15px; }
+.bx .art { flex: 1; position: relative; margin-bottom: 20px; min-height: 120px; }
+.c2 { grid-column: span 2; } .c3 { grid-column: span 3; } .c4 { grid-column: span 4; }
+.bx::before { content: ""; position: absolute; inset: 0; background: radial-gradient(400px 200px at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,.06), transparent 70%); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.bx:hover::before { opacity: 1; }
+/* displays */
+.mons { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.mon { position: relative; border-radius: 7px; background: linear-gradient(135deg, #1b2346, #2c1438); box-shadow: 0 0 0 1.5px rgba(255,255,255,.15); }
+.mon.a { width: 150px; height: 94px; animation: monA 6s infinite; } .mon.b { width: 66px; height: 110px; animation: monB 6s infinite; }
+.mon::after { content: ""; position: absolute; left: 50%; bottom: -12px; width: 30%; height: 10px; transform: translateX(-50%); border-radius: 0 0 4px 4px; background: rgba(255,255,255,.12); }
+@keyframes monA { 0%, 45% { box-shadow: 0 0 0 2px var(--rec), 0 0 30px var(--rec-glow); } 50%, 100% { box-shadow: 0 0 0 1.5px rgba(255,255,255,.15); } }
+@keyframes monB { 0%, 45% { box-shadow: 0 0 0 1.5px rgba(255,255,255,.15); } 50%, 100% { box-shadow: 0 0 0 2px var(--rec), 0 0 30px var(--rec-glow); } }
+.mons .cur { position: absolute; width: 14px; height: 20px; left: 0; top: 0; animation: curMove 6s infinite var(--ease); }
+@keyframes curMove { 0%, 40% { transform: translate(-30px, 0); } 50%, 90% { transform: translate(70px, 10px); } 100% { transform: translate(-30px, 0); } }
+.mons .curw { position: absolute; left: 50%; top: 50%; }
+/* sound */
+.wave { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.wave i { width: 4px; border-radius: 2px; background: linear-gradient(var(--green), #1a7f37); animation: wv 1.1s infinite ease-in-out alternate; height: 10px; }
+@keyframes wv { to { height: var(--h, 60px); } }
+/* codec */
+.codec { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.codec .cl { display: flex; align-items: center; gap: 12px; font: 600 14px var(--mono); }
+.codec .cl span { width: 70px; color: var(--mute); }
+.codec .cl i { height: 10px; border-radius: 5px; display: block; }
+.codec .cmax { font-size: 12px; color: var(--dim); margin-left: 82px; }
+/* cleanup */
+.files { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.fl { width: 46px; height: 58px; border-radius: 7px; background: #24242b; position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+.fl::after { content: "MP4"; position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font: 700 9px var(--mono); color: var(--dim); }
+.fl.old { animation: gone 5s infinite; }
+.fl.old:nth-child(2) { animation-delay: .3s; }
+.fl.pin::before { content: "📌"; position: absolute; top: -10px; right: -8px; font-size: 16px; }
+@keyframes gone { 0%, 30% { opacity: 1; transform: none; } 45%, 85% { opacity: 0; transform: translateY(14px) scale(.8); } 100% { opacity: 1; transform: none; } }
+/* disk */
+.gauge { position: absolute; inset: 0; display: grid; place-items: center; }
+.gauge svg { width: 180px; height: 110px; }
+.gauge .needle { transform-origin: 90px 90px; animation: needle 5s infinite var(--ease); }
+@keyframes needle { 0%, 15% { transform: rotate(-70deg); } 60%, 80% { transform: rotate(62deg); } 100% { transform: rotate(-70deg); } }
+/* languages */
+.langcycle { position: absolute; inset: 0; display: grid; place-items: center; font-size: 54px; font-weight: 700; letter-spacing: -0.04em; }
+.langcycle span { position: absolute; opacity: 0; animation: lc 8s infinite; }
+.langcycle span:nth-child(2) { animation-delay: 2s; } .langcycle span:nth-child(3) { animation-delay: 4s; } .langcycle span:nth-child(4) { animation-delay: 6s; }
+@keyframes lc { 0% { opacity: 0; transform: translateY(20px); filter: blur(6px); } 6%, 22% { opacity: 1; transform: none; filter: none; } 28%, 100% { opacity: 0; transform: translateY(-20px); filter: blur(6px); } }
+/* privacy */
+.shield { position: absolute; inset: 0; display: grid; place-items: center; }
+.shield .mac { margin-top: 18px; width: 130px; height: 84px; border-radius: 8px; background: linear-gradient(135deg, #1b2346, #2c1438); box-shadow: 0 0 0 1.5px rgba(255,255,255,.15); position: relative; }
+.shield .mac::after { content: ""; position: absolute; left: -14px; right: -14px; bottom: -8px; height: 8px; border-radius: 0 0 8px 8px; background: #2a2a30; }
+.shield .orbit { position: absolute; width: 220px; height: 220px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.12); animation: spin 30s linear infinite; }
+.shield .x { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font: 600 12px var(--sans); color: var(--mute); display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255,59,48,.12); border: 1px solid rgba(255,59,48,.3); }
+.shield .x svg { width: 14px; height: 14px; color: var(--rec); }
+/* indicator */
+.ind { position: absolute; inset: 0; display: grid; place-items: center; }
+.ind .bar { width: 240px; height: 32px; border-radius: 9px; background: rgba(255,255,255,.06); display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 10px; box-shadow: 0 0 0 1px var(--line); }
+.ind .bar .mbi { background: var(--rec); height: 22px; animation: none; }
+.ind .bar .mbi svg { width: 15px; height: 15px; }
+.ind .bar .sc { width: 18px; height: 14px; border-radius: 3px; background: var(--violet); opacity: .9; }
+
+/* ---- Install ---- */
+.inst { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 64px; }
+.st3 { border-radius: var(--r); border: 1px solid var(--line); background: rgba(255,255,255,.02); padding: 24px; display: flex; flex-direction: column; }
+.st3 .art { height: 170px; position: relative; border-radius: 14px; background: #0f0f13; box-shadow: 0 0 0 1px var(--line) inset; margin-bottom: 20px; overflow: hidden; }
+.st3 .n { font: 600 12px var(--mono); color: var(--dim); }
+.st3 h3 { margin: 6px 0 6px; font-size: 19px; letter-spacing: -0.02em; }
+.st3 p { margin: 0; color: var(--mute); font-size: 14.5px; }
+.dmg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-around; padding: 0 30px; }
+.dmg .app, .dmg .apps { width: 64px; height: 64px; }
+.dmg .app { animation: dragApp 3.4s infinite var(--ease); z-index: 2; }
+.dmg .apps { border-radius: 14px; background: linear-gradient(#5ac8fa, #0a84ff); display: grid; place-items: center; }
+.dmg .apps svg { width: 34px; height: 34px; }
+.dmg .arr { color: var(--dim); font-size: 22px; }
+@keyframes dragApp { 0%, 15% { transform: none; } 55% { transform: translateX(150px) scale(.9); opacity: 1; } 62%, 80% { transform: translateX(150px) scale(.5); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.gk { position: absolute; inset: 0; display: grid; place-items: center; }
+.gk .dlg { width: 220px; border-radius: 12px; background: #202026; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 20px 40px rgba(0,0,0,.5); padding: 14px; text-align: center; font-size: 11.5px; color: var(--mute); }
+.gk .dlg img { width: 34px; height: 34px; }
+.gk .dlg b { display: block; color: var(--ink); font-size: 12px; margin: 4px 0; }
+.gk .dlg .ok { margin-top: 10px; height: 24px; border-radius: 6px; background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 600; animation: okPulse 2.4s infinite; }
+@keyframes okPulse { 50% { box-shadow: 0 0 0 4px rgba(10,132,255,.35); } }
+.gk .seal { position: absolute; right: 16px; top: 14px; font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 5px; }
+.perm { position: absolute; inset: 0; padding: 18px 18px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.perm .pr { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.perm .pr span { flex: 1; }
+.perm .pr em { font-style: normal; font-size: 10.5px; color: var(--dim); }
+.perm .sw { transform: scale(.8); pointer-events: none; }
+.perm .pr:first-child .sw i { animation: swOn 3s infinite; }
+.perm .pr:first-child .sw i::after { animation: swKnob 3s infinite; }
+@keyframes swOn { 0%, 30% { background: rgba(255,255,255,.16); } 40%, 100% { background: var(--green); } }
+@keyframes swKnob { 0%, 30% { transform: none; } 40%, 100% { transform: translateX(16px); } }
+.perms-list { margin-top: 18px; border-radius: var(--r); border: 1px solid var(--line); padding: 22px 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.perms-list div { font-size: 14.5px; color: var(--mute); }
+.perms-list b { display: block; color: var(--ink); margin-bottom: 4px; font-size: 15px; }
+.perms-list .req { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.perms-list .req.must { background: rgba(255,59,48,.16); color: #ff8a82; }
+.perms-list .req.opt { background: rgba(255,255,255,.08); color: var(--mute); }
+.note-sm { margin-top: 16px; font-size: 14px; color: var(--dim); }
+
+/* ---- Final CTA ---- */
+.final { text-align: center; padding: 160px 0 80px; position: relative; isolation: isolate; }
+.final::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 40px; width: 900px; height: 600px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255,59,48,.18), transparent 70%); }
+.final .icon { width: 132px; height: 132px; filter: drop-shadow(0 24px 50px rgba(255,59,48,.35)); transition: transform .6s var(--ease); }
+.final .icon:hover { transform: rotate(-6deg) scale(1.04); }
+.final h2 { font-size: clamp(40px, 6.4vw, 84px); letter-spacing: -0.05em; line-height: 1; margin: 28px 0 18px; }
+.final .lead { margin: 0 auto 36px; }
+.reqs { display: flex; gap: 8px 22px; justify-content: center; flex-wrap: wrap; color: var(--dim); font-size: 13.5px; margin-top: 28px; }
+.sha { margin: 22px auto 0; max-width: 680px; display: none; align-items: center; gap: 10px; justify-content: center; font-size: 12px; color: var(--dim); }
+.sha.on { display: flex; }
+.sha code { font-family: var(--mono); font-size: 11.5px; word-break: break-all; text-align: left; }
+.sha button { border: 1px solid var(--line-2); background: transparent; color: var(--mute); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--dim); font-size: 13.5px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer a { text-decoration: none; color: var(--mute); }
+footer a:hover { color: var(--ink); }
+
+/* ---- Responsive ---- */
+@media (max-width: 1000px) {
+  .anat { grid-template-columns: 1fr 1fr; }
+  .play { grid-template-columns: 1fr; }
+  .pv-wrap { position: relative; top: 0; order: -1; }
+  .bento { grid-template-columns: 1fr 1fr; }
+  .c2, .c3, .c4 { grid-column: span 1; }
+  .bx.wide { grid-column: span 2; }
+  .clip { grid-template-columns: 1fr; gap: 36px; }
+}
+@media (max-width: 760px) {
+  section.s { padding: 100px 0 20px; }
+  .loop, .vs, .inst, .perms-list { grid-template-columns: 1fr; }
+  .lp { min-height: 0; }
+  .anat, .bento { grid-template-columns: 1fr; }
+  .bx.wide { grid-column: span 1; }
+  .hud { justify-content: center; }
+  .status { justify-content: center; text-align: center; width: 100%; }
+  .stage-frame { padding: 5px; border-radius: 14px; }
+  .stage-vp { border-radius: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition-duration: 0.001s !important; }
+  .hero h1 .w { opacity: 1; transform: none; filter: none; }
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <a class="brand" href="./"><img src="assets/favicon-64.png" alt=""><span>CokacRecorder</span></a>
-    <nav class="langs" aria-label="Language">
-      <button data-lang="ko">한국어</button>
-      <button data-lang="en">English</button>
-      <button data-lang="ja">日本語</button>
-      <button data-lang="zh">中文</button>
+
+<!-- SVG symbols used across the page -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-kbd" viewBox="0 0 30 22"><rect x="1.5" y="1.5" width="27" height="19" rx="3.5" fill="none" stroke="#fff" stroke-width="2.4"/><g fill="#fff"><rect x="6" y="6" width="3" height="3" rx=".6"/><rect x="11" y="6" width="3" height="3" rx=".6"/><rect x="16" y="6" width="3" height="3" rx=".6"/><rect x="21" y="6" width="3" height="3" rx=".6"/><rect x="6" y="11" width="3" height="3" rx=".6"/><rect x="11" y="11" width="3" height="3" rx=".6"/><rect x="16" y="11" width="3" height="3" rx=".6"/><rect x="21" y="11" width="3" height="3" rx=".6"/><rect x="9" y="15.5" width="12" height="2.4" rx="1"/></g></symbol>
+  <symbol id="i-rec" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="3.8" fill="currentColor"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5" fill="currentColor"/><path d="m6 10.3 2.6 2.6L14.2 7.4" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></g></symbol>
+  <symbol id="i-apple" viewBox="0 0 14 17"><path fill="currentColor" d="M11.6 9c0-2 1.6-2.9 1.7-3a3.7 3.7 0 0 0-2.9-1.6c-1.2-.1-2.4.7-3 .7s-1.6-.7-2.6-.7A3.9 3.9 0 0 0 1.5 6.4C.1 8.9 1.1 12.5 2.5 14.5c.7 1 1.4 2 2.5 2 1 0 1.3-.6 2.6-.6s1.5.6 2.6.6 1.7-1 2.4-2a8.3 8.3 0 0 0 1.1-2.2A3.4 3.4 0 0 1 11.6 9Zm-2-6A3.5 3.5 0 0 0 10.4.3 3.6 3.6 0 0 0 8 1.5a3.3 3.3 0 0 0-.8 2.5 3 3 0 0 0 2.4-1Z"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 22 30"><path d="M2 2v22l6-5.5 4 9 3.6-1.6-4-8.8H20Z" fill="#000" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/favicon-64.png" alt=""><span>CokacRecorder</span></a>
+    <nav class="links">
+      <a href="#how" data-i18n="navHow"></a>
+      <a href="#overlay" data-i18n="navSee"></a>
+      <a href="#settings" data-i18n="navSettings"></a>
+      <a href="#install" data-i18n="navInstall"></a>
     </nav>
-  </header>
+    <div class="spacer"></div>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="ko">한국어</button><button data-lang="en">EN</button><button data-lang="ja">日本語</button><button data-lang="zh">中文</button>
+    </div>
+    <a class="btn-dl-sm dl" href="downloads/CokacRecorder.dmg"><svg width="14" height="14"><use href="#i-dl"/></svg><span data-i18n="dlShort"></span></a>
+  </div>
+</header>
 
-  <main>
-    <div class="hero">
-      <img class="icon" src="assets/icon-512.png" alt="CokacRecorder icon" width="148" height="148">
-      <h1>CokacRecorder</h1>
-      <p class="tagline" data-i18n-html="tagline"></p>
-      <a class="download" id="download" href="#">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        <span data-i18n="download"></span>
-      </a>
+<main id="top">
+  <!-- ======================= HERO ======================= -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="eyebrow"><img src="assets/favicon-64.png" alt=""><span data-i18n="eyebrow"></span><span class="recdot"></span></div>
+      <h1 data-i18n-html="h1"></h1>
+      <p class="sub" data-i18n-html="sub"></p>
+      <div class="cta">
+        <a class="btn-dl dl" href="downloads/CokacRecorder.dmg"><svg><use href="#i-dl"/></svg><span data-i18n="download"></span></a>
+        <a class="btn-ghost" href="#stage"><span data-i18n="tryIt"></span> <span aria-hidden="true">↓</span></a>
+      </div>
       <div class="meta" id="meta"></div>
-    </div>
 
-    <section>
-      <h2 data-i18n="howTitle"></h2>
-      <p class="lead" data-i18n="howLead"></p>
-      <div class="steps">
-        <div class="step"><h3 data-i18n-html="step1T"></h3><p data-i18n="step1D"></p></div>
-        <div class="step"><h3 data-i18n="step2T"></h3><p data-i18n="step2D"></p></div>
-        <div class="step"><h3 data-i18n-html="step3T"></h3><p data-i18n="step3D"></p></div>
-      </div>
-    </section>
+      <!-- The interactive desktop -->
+      <div class="stage-wrap rv" id="stage">
+        <div class="stage-frame" id="frame">
+          <div class="stage-vp" id="vp">
+            <div class="stage" id="st">
+              <div class="mb">
+                <svg class="apple"><use href="#i-apple"/></svg><b>Board</b><span data-i18n="mFile"></span><span data-i18n="mEdit"></span><span data-i18n="mView"></span>
+                <div class="r">
+                  <span class="mbi" id="mbi" title="CokacRecorder"><svg class="glyph"><use href="#i-rec"/></svg><span class="spin"></span><svg class="check"><use href="#i-check"/></svg><span class="t" id="mbiT">0:00</span></span>
+                  <svg viewBox="0 0 16 16"><path d="M1.5 6a9.5 9.5 0 0 1 13 0M4 8.7a6 6 0 0 1 8 0M6.4 11.3a2.4 2.4 0 0 1 3.2 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                  <svg viewBox="0 0 24 16"><rect x="1" y="2" width="19" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="4" width="13" height="8" rx="1.5" fill="currentColor"/><rect x="21" y="6" width="2" height="4" rx="1" fill="currentColor"/></svg>
+                  <span id="clock"></span>
+                </div>
+              </div>
 
-    <section>
-      <h2 data-i18n="featTitle"></h2>
-      <p class="lead" data-i18n="featLead"></p>
-      <div class="features" id="features"></div>
-    </section>
+              <div class="win board" id="board">
+                <div class="tb"><i></i><i></i><i></i><span>Sprint · Board</span></div>
+                <div class="cols" id="cols">
+                  <div class="col" data-col="0"><h4><span data-i18n="colTodo"></span><span>3</span></h4>
+                    <div class="card" id="cardA"><span data-i18n="cardA"></span><small><em class="bug">bug</em><em>iOS</em></small></div>
+                    <div class="card"><span data-i18n="cardB"></span><small><em class="ui">ui</em></small></div>
+                    <div class="card"><span data-i18n="cardC"></span><small><em>infra</em></small></div>
+                  </div>
+                  <div class="col" data-col="1"><h4><span data-i18n="colDoing"></span><span>1</span></h4>
+                    <div class="card"><span data-i18n="cardD"></span><small><em class="ui">ui</em><em>web</em></small></div>
+                  </div>
+                  <div class="col" data-col="2"><h4><span data-i18n="colDone"></span><span>1</span></h4>
+                    <div class="card"><span data-i18n="cardE"></span><small><em>docs</em></small></div>
+                  </div>
+                </div>
+                <div class="compose"><input id="cmt" autocomplete="off" spellcheck="false" data-i18n-ph="cmtPh"><button tabindex="-1" data-i18n="cmtBtn"></button></div>
+              </div>
 
-    <section>
-      <h2 data-i18n="installTitle"></h2>
-      <p class="lead" data-i18n="installLead"></p>
-      <div class="install">
-        <div class="panel">
-          <h3 data-i18n="installStepsT"></h3>
-          <ol id="installSteps"></ol>
+              <div class="win chat" id="chat">
+                <div class="tb"><i></i><i></i><i></i><span>#design-qa</span></div>
+                <div class="msgs" id="msgs">
+                  <div class="msg"><span class="who">Mina</span><span data-i18n="chat1"></span></div>
+                  <div class="msg"><span class="who">Mina</span><span data-i18n="chat2"></span></div>
+                </div>
+                <div class="chatin" id="chatin"><span class="ph" data-i18n="chatPh"></span><button class="pk" id="pasteBtn" tabindex="-1">⌘V</button></div>
+              </div>
+
+              <div class="note" id="note"><img src="assets/favicon-64.png" alt=""><div><b>CokacRecorder</b><span data-i18n="noteT"></span><code id="noteF"></code></div></div>
+              <svg class="ov" id="ov" width="1200" height="740"></svg>
+              <div class="krow" id="krow"></div>
+              <div class="chord" id="chord"></div>
+              <div class="flash" id="flash"></div>
+              <svg class="ghost" id="ghost"><use href="#i-cursor"/></svg>
+            </div>
+          </div>
         </div>
-        <div class="panel">
-          <h3 data-i18n="permsT"></h3>
-          <ul id="perms"></ul>
+        <div class="hud">
+          <div class="status" id="status"><span class="st"></span><span id="statusT"></span></div>
+          <div class="acts">
+            <button class="pill" id="demoBtn"><span aria-hidden="true">↻</span><span data-i18n="watchDemo"></span></button>
+            <button class="pill primary" id="recBtn"><span class="ci" id="recIco"></span><span id="recBtnT"></span> <kbd class="hk"></kbd></button>
+          </div>
         </div>
       </div>
-    </section>
-
-    <section>
-      <h2 data-i18n="privacyTitle"></h2>
-      <div class="install">
-        <div class="panel"><ul id="privacy"></ul></div>
-        <div class="panel"><h3 data-i18n="reqT"></h3><ul id="reqs"></ul></div>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="row">
-      <div><span id="footVersion"></span> · <a id="repoLink" href="#" hidden>GitHub</a></div>
-      <div id="shaRow" hidden>SHA-256 <code id="sha"></code></div>
     </div>
-  </footer>
-</div>
+  </section>
+
+  <!-- ======================= THREE KEYS ======================= -->
+  <section class="s" id="how">
+    <div class="wrap">
+      <div class="kicker rv" data-i18n="howK"></div>
+      <h2 class="t rv d1" data-i18n-html="howT"></h2>
+      <p class="lead rv d2" data-i18n="howL"></p>
+      <div class="loop" id="loop">
+        <div class="lp rv"><span class="n">01</span><div class="keys" data-hk></div><h3 data-i18n="s1T"></h3><p data-i18n="s1D"></p></div>
+        <div class="lp rv d1"><span class="n">02</span><span class="badge"><span class="recdot"></span>REC</span><div class="keys" data-hk></div><h3 data-i18n="s2T"></h3><p data-i18n="s2D"></p></div>
+        <div class="lp paste rv d2"><span class="n">03</span><div class="keys"><span class="kc">⌘</span><span class="kc">V</span></div><h3 data-i18n="s3T"></h3><p data-i18n="s3D"></p></div>
+      </div>
+      <div class="vs">
+        <div class="vsc old rv" id="vsOld"><h4 data-i18n="vsOld"></h4><ol id="oldSteps"></ol><div class="tot" id="oldTot"></div></div>
+        <div class="vsc new rv d1"><h4>CokacRecorder</h4><ol><li><kbd class="hk"></kbd></li><li><kbd class="hk"></kbd></li><li><kbd>⌘V</kbd></li></ol><div class="tot" id="newTot"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= CLIPBOARD ======================= -->
+  <section class="s">
+    <div class="wrap clip">
+      <div>
+        <div class="kicker rv" data-i18n="clipK"></div>
+        <h2 class="t rv d1" data-i18n-html="clipT"></h2>
+        <p class="lead rv d2" data-i18n="clipL"></p>
+        <div class="cliptoggle rv d3" role="group">
+          <button id="cPath" data-i18n="cPath"></button><button id="cFile" aria-pressed="true" data-i18n="cFile"></button>
+        </div>
+        <ul class="clippts rv d4" id="clipPts"></ul>
+      </div>
+      <div class="clipdemo rv d2">
+        <div class="cd-h"><span class="av"></span><span data-i18n="cdTo"></span></div>
+        <div class="cd-b" id="cdB"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= OVERLAYS ======================= -->
+  <section class="s" id="overlay">
+    <div class="wrap">
+      <div class="kicker rv" data-i18n="ovK"></div>
+      <h2 class="t rv d1" data-i18n-html="ovT"></h2>
+      <p class="lead rv d2" data-i18n="ovL"></p>
+      <div class="anat">
+        <div class="an click rv">
+          <div class="viz"><div class="box">
+            <svg class="rings" viewBox="0 0 280 210">
+              <circle class="rip" cx="120" cy="110" r="18" fill="none" stroke="#000" stroke-width="5"/>
+              <g class="ring-g"><circle cx="120" cy="110" r="18" fill="rgba(255,214,10,.35)"/><circle cx="120" cy="110" r="18" fill="none" stroke="#000" stroke-width="8"/><circle cx="120" cy="110" r="18" fill="none" stroke="#fff" stroke-width="5"/><circle cx="120" cy="110" r="18" fill="none" stroke="#ffd60a" stroke-width="2.5"/></g>
+            </svg>
+            <div class="mini-lbl" style="left:146px;top:58px"><span>Click</span></div></div>
+          </div>
+          <div class="tx"><h3 data-i18n="a1T"></h3><p data-i18n="a1D"></p></div>
+        </div>
+        <div class="an drag rv d1">
+          <div class="viz"><div class="box">
+            <svg class="rings" viewBox="0 0 280 210">
+              <g fill="none" stroke-linecap="round" class="trail"><path class="trail" d="M40 150 C 90 60, 160 60, 220 120" stroke="#000" stroke-width="10"/><path class="trail" d="M40 150 C 90 60, 160 60, 220 120" stroke="#fff" stroke-width="7"/><path class="trail" d="M40 150 C 90 60, 160 60, 220 120" stroke="#ffd60a" stroke-width="3.5"/></g>
+            </svg>
+            <div class="dot" style="position:absolute;left:0;top:0;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(255,214,10,.35);box-shadow:0 0 0 1px #000,0 0 0 3px #fff,0 0 0 4.5px #ffd60a"></div>
+            <div class="mini-lbl" style="left:0;top:0"><span></span></div></div>
+          </div>
+          <div class="tx"><h3 data-i18n="a2T"></h3><p data-i18n="a2D"></p></div>
+        </div>
+        <div class="an btns rv d2">
+          <div class="viz"><div class="box">
+            <div class="b b1" style="background:rgba(255,214,10,.35);box-shadow:0 0 0 2px #000,0 0 0 4.5px #fff,0 0 0 6.5px #ffd60a"><i><span class="mini-lbl"><span>Double Click</span></span></i></div>
+            <div class="b b2" style="background:rgba(10,132,255,.35);box-shadow:0 0 0 2px #000,0 0 0 4.5px #fff,0 0 0 6.5px #0a84ff"><i><span class="mini-lbl"><span style="border-color:#0a84ff">Right Click</span></span></i></div>
+            <div class="b b3" style="background:rgba(48,209,88,.35);box-shadow:0 0 0 2px #000,0 0 0 4.5px #fff,0 0 0 6.5px #30d158"><i><span class="mini-lbl"><span style="border-color:#30d158">Click</span></span></i></div></div>
+          </div>
+          <div class="tx"><h3 data-i18n="a3T"></h3><p data-i18n="a3D"></p></div>
+        </div>
+        <div class="an keys rv d3">
+          <div class="viz"><div class="box">
+            <div class="krow-mini">
+              <div class="cap"><div><svg><use href="#i-kbd"/></svg></div></div>
+              <div class="cap"><div>git␣push</div></div>
+              <div class="cap key"><div>↩</div></div>
+              <div class="cap key"><div>⌘K</div></div>
+            </div></div>
+          </div>
+          <div class="tx"><h3 data-i18n="a4T"></h3><p data-i18n="a4D"></p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= SETTINGS PLAYGROUND ======================= -->
+  <section class="s" id="settings">
+    <div class="wrap">
+      <div class="kicker rv" data-i18n="setK"></div>
+      <h2 class="t rv d1" data-i18n-html="setT"></h2>
+      <p class="lead rv d2" data-i18n="setL"></p>
+      <div class="play">
+        <div class="panel rv">
+          <div class="grp">
+            <h5 data-i18n="gShortcut"></h5>
+            <div class="row"><label data-i18n="lShortcut"></label><button class="hkfield" id="hkField"></button></div>
+            <p class="hint" data-i18n="hShortcut"></p>
+          </div>
+          <div class="grp">
+            <h5 data-i18n="gShow"></h5>
+            <div class="row"><label for="oClicks" data-i18n="lClicks"></label><span class="sw"><input type="checkbox" id="oClicks" checked><i></i></span></div>
+            <div class="row"><label for="oKeys" data-i18n="lKeys"></label><span class="sw"><input type="checkbox" id="oKeys" checked><i></i></span></div>
+            <div class="row"><label for="oH" data-i18n="lH"></label><span><input type="range" id="oH" min="0" max="20" value="10"> <span class="v" id="vH"></span></span></div>
+            <div class="row"><label for="oV" data-i18n="lV"></label><span><input type="range" id="oV" min="0" max="20" value="0"> <span class="v" id="vV"></span></span></div>
+            <div class="row"><label for="oSize" data-i18n="lSize"></label><span><input type="range" id="oSize" min="12" max="48" step="2" value="22"> <span class="v" id="vSize"></span></span></div>
+            <div class="row"><label for="oTime" data-i18n="lTime"></label><span class="sw"><input type="checkbox" id="oTime"><i></i></span></div>
+          </div>
+          <div class="grp">
+            <h5 data-i18n="gSound"></h5>
+            <div class="row"><label for="oSys" data-i18n="lSys"></label><span class="sw"><input type="checkbox" id="oSys" checked><i></i></span></div>
+            <div class="row"><label for="oMic" data-i18n="lMic"></label><span class="sw"><input type="checkbox" id="oMic"><i></i></span></div>
+          </div>
+          <div class="grp">
+            <h5 data-i18n="gVideo"></h5>
+            <div class="row"><label data-i18n="lCodec"></label><span class="seg" id="oCodec"><button data-v="H.264" aria-pressed="true">H.264</button><button data-v="HEVC">HEVC</button></span></div>
+            <div class="row"><label for="oRes" data-i18n="lRes"></label><select id="oRes"></select></div>
+            <div class="row"><label data-i18n="lFps"></label><span class="seg" id="oFps"><button data-v="15">15</button><button data-v="30" aria-pressed="true">30</button><button data-v="60">60</button></span></div>
+          </div>
+          <div class="grp">
+            <h5 data-i18n="gDisk"></h5>
+            <div class="row"><label for="oFree" data-i18n="lFree"></label><select id="oFree"></select></div>
+          </div>
+        </div>
+        <div class="pv-wrap rv d1">
+          <div class="pv" id="pv">
+            <div class="pmb"><span class="mbi rec" id="pvMbi"><svg><use href="#i-rec"/></svg><span class="t" id="pvT">0:42</span></span></div>
+            <div class="pwin"></div><div class="pwin2"></div>
+            <div class="pclick" id="pvClick"><div class="r"></div><div class="mini-lbl"><span>Click</span></div></div>
+            <div class="guide" id="pvGuide"></div>
+            <div class="krow" id="pvRow"></div>
+          </div>
+          <div class="pv-cap" id="pvCap"></div>
+          <div class="disk" id="disk"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= BENTO ======================= -->
+  <section class="s">
+    <div class="wrap">
+      <div class="kicker rv" data-i18n="bK"></div>
+      <h2 class="t rv d1" data-i18n-html="bT"></h2>
+      <div class="bento">
+        <div class="bx c3 wide rv"><div class="art"><div class="mons"><div class="mon a"></div><div class="mon b"></div><div class="curw"><svg class="cur"><use href="#i-cursor"/></svg></div></div></div><h3 data-i18n="b1T"></h3><p data-i18n="b1D"></p></div>
+        <div class="bx c3 rv d1"><div class="art"><div class="wave" id="wave"></div></div><h3 data-i18n="b2T"></h3><p data-i18n="b2D"></p></div>
+        <div class="bx c2 rv"><div class="art"><div class="codec"><div class="cl"><span>H.264</span><i style="width:70%;background:linear-gradient(90deg,#fff,#aaa)"></i></div><div class="cl"><span>HEVC</span><i style="width:100%;background:linear-gradient(90deg,var(--violet),var(--blue))"></i></div><small class="cmax" data-i18n="bCodecMax"></small></div></div><h3 data-i18n="b3T"></h3><p data-i18n="b3D"></p></div>
+        <div class="bx c2 rv d1"><div class="art"><div class="files"><div class="fl old"></div><div class="fl old"></div><div class="fl pin"></div><div class="fl"></div></div></div><h3 data-i18n="b4T"></h3><p data-i18n="b4D"></p></div>
+        <div class="bx c2 rv d2"><div class="art"><div class="gauge"><svg viewBox="0 0 180 110"><path d="M20 90a70 70 0 0 1 140 0" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="12" stroke-linecap="round"/><path d="M128 37a70 70 0 0 1 32 53" fill="none" stroke="var(--rec)" stroke-width="12" stroke-linecap="round"/><g class="needle"><path d="M90 90 90 32" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="90" cy="90" r="6" fill="#fff"/></g></svg></div></div><h3 data-i18n="b5T"></h3><p data-i18n="b5D"></p></div>
+        <div class="bx c2 rv"><div class="art"><div class="ind"><div class="bar"><span class="sc"></span><span class="mbi rec"><svg><use href="#i-rec"/></svg></span><span style="font-size:12px;color:var(--mute)">9:41</span></div></div></div><h3 data-i18n="b6T"></h3><p data-i18n="b6D"></p></div>
+        <div class="bx c2 rv d1"><div class="art"><div class="shield"><div class="orbit"></div><div class="mac"></div><div class="x"><svg viewBox="0 0 16 16"><path d="M1.5 6a9.5 9.5 0 0 1 13 0M4 8.7a6 6 0 0 1 8 0M6.4 11.3a2.4 2.4 0 0 1 3.2 0M2 2l12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>offline</div></div></div><h3 data-i18n="b7T"></h3><p data-i18n-html="b7D"></p></div>
+        <div class="bx c2 rv d2"><div class="art"><div class="langcycle"><span>녹화</span><span>Record</span><span>録画</span><span>录制</span></div></div><h3 data-i18n="b8T"></h3><p data-i18n="b8D"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= INSTALL ======================= -->
+  <section class="s" id="install">
+    <div class="wrap">
+      <div class="kicker rv" data-i18n="iK"></div>
+      <h2 class="t rv d1" data-i18n-html="iT"></h2>
+      <p class="lead rv d2" data-i18n="iL"></p>
+      <div class="inst">
+        <div class="st3 rv"><div class="art"><div class="dmg"><img class="app" src="assets/icon-512.png" alt=""><span class="arr">→</span><span class="apps"><svg viewBox="0 0 24 24"><path d="M12 3 4 20h3.2l1.6-3.6h6.4l1.6 3.6H20Zm-2 10.4L12 9l2 4.4Z" fill="#fff"/></svg></span></div></div><span class="n">01</span><h3 data-i18n="i1T"></h3><p data-i18n-html="i1D"></p></div>
+        <div class="st3 rv d1"><div class="art"><div class="gk"><div class="seal"><svg width="12" height="12"><use href="#i-check"/></svg>Notarized</div><div class="dlg"><img src="assets/icon-512.png" alt=""><b data-i18n="gkT"></b><span data-i18n="gkD"></span><div class="ok" data-i18n="gkOk"></div></div></div></div><span class="n">02</span><h3 data-i18n="i2T"></h3><p data-i18n="i2D"></p></div>
+        <div class="st3 rv d2"><div class="art"><div class="perm"><div class="pr"><img src="assets/favicon-64.png" width="22" height="22" alt=""><span>CokacRecorder</span><span class="sw"><input type="checkbox" tabindex="-1" aria-hidden="true"><i></i></span></div><div class="pr" style="opacity:.45"><span style="width:22px"></span><span data-i18n="pOther"></span><span class="sw"><input type="checkbox" checked tabindex="-1" aria-hidden="true"><i></i></span></div><div class="pr"><em data-i18n="pPath"></em></div></div></div><span class="n">03</span><h3 data-i18n="i3T"></h3><p data-i18n="i3D"></p></div>
+      </div>
+      <div class="perms-list rv" id="perms"></div>
+      <p class="note-sm rv" data-i18n="iUpd"></p>
+    </div>
+  </section>
+
+  <!-- ======================= FINAL CTA ======================= -->
+  <section class="final">
+    <div class="wrap">
+      <img class="icon rv" src="assets/icon-512.png" alt="CokacRecorder" width="132" height="132">
+      <h2 class="rv d1" data-i18n-html="fT"></h2>
+      <p class="lead rv d2" data-i18n="fL"></p>
+      <div class="cta rv d3">
+        <a class="btn-dl dl" href="downloads/CokacRecorder.dmg"><svg><use href="#i-dl"/></svg><span data-i18n="download"></span></a>
+        <a class="btn-ghost" href="https://github.com/kstost/CokacRecorder" rel="noopener"><svg width="18" height="18" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.5 15.6c.4 0 .5-.2.5-.4v-1.5c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.5 7.5 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.4 1.1.2 1.9.1 2.1.5.6.8 1.3.8 2.1 0 3.1-1.9 3.7-3.6 3.9.3.3.6.8.6 1.5v2.2c0 .2.1.5.6.4A8 8 0 0 0 8 0Z"/></svg>GitHub</a>
+      </div>
+      <div class="reqs rv d4" id="reqs"></div>
+      <div class="sha" id="sha"><span>SHA-256</span><code id="shaV"></code><button id="shaCopy" data-i18n="copy"></button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span id="footV">CokacRecorder</span>
+    <span><a href="https://github.com/kstost/CokacRecorder" rel="noopener">github.com/kstost/CokacRecorder</a></span>
+  </div>
+</footer>
 
 <script>
+"use strict";
 // ---- Release info ----
 // The DMG always has the same name, and scripts/make-dmg.sh writes its version, size and
 // SHA-256 to downloads/release.json, so this page never changes for a release
@@ -196,193 +959,405 @@
 const DMG_FILE = "downloads/CokacRecorder.dmg";
 let RELEASE = null;
 
+// ============================================================
+// Text, in the app's four languages
+// ============================================================
+// <kbd class="hk"></kbd> is filled with the current shortcut (it can be changed in the
+// settings playground, as in the app).
+const HK = '<kbd class="hk"></kbd>';
 const T = {
-  ko: {
-    tagline: "화면 녹화를 스크린샷 복사만큼 간단하게.<br><kbd>⌃⌥⌘R</kbd>로 녹화하고, 한 번 더 누르면 MP4가 클립보드에. 바로 <kbd>⌘V</kbd>.",
-    download: "macOS용 다운로드",
-    metaVersion: v => `버전 ${v}`, metaReq: "macOS 15 이상", metaArch: "Apple Silicon · Intel", metaNotarized: "Apple 공증 완료",
-    howTitle: "사용법은 세 단계", howLead: "녹화 화면을 열거나 영역을 고르거나 파일을 찾을 필요가 없습니다.",
-    step1T: "<kbd>⌃⌥⌘R</kbd> 누르기", step1D: "어느 앱을 쓰든 마우스가 있는 화면의 녹화가 시작됩니다. 메뉴바 아이콘이 빨갛게 바뀝니다.",
-    step2T: "보여 줄 것을 그대로 재현", step2D: "버그, 애니메이션, 조작 순서를 평소처럼 보여 주면 됩니다. 클릭과 키 입력이 영상에 표시됩니다.",
-    step3T: "다시 <kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4가 검증된 뒤 파일로 클립보드에 복사됩니다. AI 도구나 메신저에 바로 붙여 넣으세요.",
-    featTitle: "기능", featLead: "개발자, 디자이너, QA가 화면을 짧은 영상으로 주고받는 데 필요한 것만 담았습니다.",
-    features: [
-      ["⌨️", "전역 단축키 하나", "같은 단축키로 시작하고 끝냅니다. 단축키는 설정에서 바꿀 수 있습니다."],
-      ["📋", "파일로 클립보드 복사", "경로 문자열이 아니라 MP4 파일 자체가 복사되어 ⌘V로 첨부됩니다. 녹화에 실패하면 클립보드를 건드리지 않습니다."],
-      ["🖱️", "클릭·드래그 표시", "누른 위치에 원과 링, 드래그 경로, Click · Drag · Drop 글자가 영상에 남습니다. 어떤 배경에서도 보이는 두 겹 테두리입니다."],
-      ["🔤", "키 입력 표시", "누른 키와 단축키를 화면 아래에 보여 줍니다. 비밀번호 입력란의 키는 macOS가 넘겨주지 않아 표시되지 않습니다."],
-      ["🔊", "시스템 소리 · 마이크", "앱과 브라우저 소리를 함께 녹음합니다. 마이크는 원할 때만 켭니다."],
-      ["🎞️", "H.264 또는 HEVC", "기본은 어디서나 재생되는 H.264, 4K보다 큰 화면을 원본 그대로 녹화하려면 HEVC. 해상도와 프레임 레이트도 고를 수 있습니다."],
-      ["🖥️", "여러 모니터", "녹화를 시작할 때 마우스가 있는 모니터를 녹화합니다. Retina와 세로 모니터도 비율 그대로."],
-      ["🧹", "자동 정리", "기간과 용량 기준으로 오래된 영상을 정리합니다. 고정한 영상과 클립보드에 있는 영상은 지우지 않습니다. 끌 수도 있습니다."],
-      ["🌐", "4개 언어", "한국어, English, 日本語, 中文. macOS 언어를 따라 자동으로 바뀝니다."],
-    ],
-    installTitle: "설치", installLead: "Developer ID로 서명하고 Apple 공증을 받은 앱이라, 다운로드해서 바로 열 수 있습니다.",
-    installStepsT: "설치 순서",
-    installSteps: [
-      "DMG를 열고 <b>CokacRecorder</b>를 <b>Applications</b> 폴더로 끌어다 놓습니다.",
-      "Applications에서 CokacRecorder를 엽니다. <span class=\"note\">처음 열 때 ‘인터넷에서 다운로드한 앱’ 확인 창이 한 번 뜹니다.</span>",
-      "메뉴바의 아이콘에서 <b>녹화 시작</b>을 누르고, 권한을 허용합니다.",
-      "<span class=\"note\">업데이트할 때는 메뉴에서 CokacRecorder를 먼저 종료한 뒤 교체하세요.</span>",
-    ],
-    permsT: "필요한 권한",
-    perms: [
-      "<b>화면 및 시스템 오디오 녹음</b> — 화면과 시스템 소리 녹화에 필요합니다. 허용한 뒤 ‘종료 후 다시 열기’를 누르세요.",
-      "<b>입력 모니터링</b> — 키 입력 표시를 켰을 때만 필요합니다.",
-      "<b>마이크</b> — 마이크 녹음을 켰을 때만 필요합니다.",
-      "<span class=\"note\">단축키는 손쉬운 사용 권한 없이 동작합니다.</span>",
-    ],
-    privacyTitle: "개인정보",
-    privacy: [
-      "영상, 소리, 클립보드, 파일 경로를 어디로도 보내지 않습니다. 네트워크를 쓰지 않습니다.",
-      "영상은 이 Mac의 <code>~/Library/Application Support/CokacRecorder</code>에만 저장됩니다.",
-      "녹화 중에는 메뉴바 아이콘이 항상 빨간색이고, macOS의 녹화 표시도 함께 나타납니다. 숨길 수 없습니다.",
-      "키 입력 표시를 켜면 입력한 내용이 영상에 남습니다. 공유하기 전에 확인하세요.",
-    ],
-    reqT: "요구 사항",
-    reqs: ["macOS 15 Sequoia 이상", "Apple Silicon 또는 Intel Mac", "디스크 여유 공간 1.5GB 이상(녹화 시작 시)"],
-    footVersion: v => `CokacRecorder ${v}`,
-  },
   en: {
-    tagline: "Screen recording as simple as copying a screenshot.<br>Press <kbd>⌃⌥⌘R</kbd> to record, press it again and the MP4 is on your clipboard. Just <kbd>⌘V</kbd>.",
-    download: "Download for macOS",
-    metaVersion: v => `Version ${v}`, metaReq: "macOS 15 or later", metaArch: "Apple Silicon · Intel", metaNotarized: "Notarized by Apple",
-    howTitle: "Three steps", howLead: "No recording window to open, no area to pick, no file to hunt for.",
-    step1T: "Press <kbd>⌃⌥⌘R</kbd>", step1D: "In any app, recording starts on the display under the mouse. The menu bar icon turns red.",
-    step2T: "Show what you mean", step2D: "Reproduce the bug, the animation or the steps as usual. Clicks and keystrokes appear in the video.",
-    step3T: "<kbd>⌃⌥⌘R</kbd> again → <kbd>⌘V</kbd>", step3D: "The MP4 is checked, then copied to the clipboard as a file. Paste it into an AI tool or a chat.",
-    featTitle: "Features", featLead: "Just what developers, designers and QA need to pass screens around as short videos.",
-    features: [
-      ["⌨️", "One global shortcut", "The same shortcut starts and stops recording. Change it in Settings."],
-      ["📋", "Copied as a file", "The MP4 itself is on the clipboard, not a path, so ⌘V attaches it. A failed recording never touches the clipboard."],
-      ["🖱️", "Clicks and drags", "A circle and ring where you click, the drag path, and Click · Drag · Drop labels — outlined to show on any background."],
-      ["🔤", "Keystrokes", "Keys and shortcuts you press show at the bottom of the screen. Keys typed into password fields are never passed on by macOS."],
-      ["🔊", "System sound · microphone", "Records what apps and the browser play. Turn the microphone on only when you want it."],
-      ["🎞️", "H.264 or HEVC", "H.264 by default, which plays everywhere; HEVC to record screens larger than 4K at full size. Choose resolution and frame rate too."],
-      ["🖥️", "Multiple displays", "Records the display under the mouse when you start. Retina and portrait displays keep their proportions."],
-      ["🧹", "Automatic cleanup", "Old recordings are removed by age and size. Pinned ones and the one on the clipboard are kept. You can turn it off."],
-      ["🌐", "Four languages", "한국어, English, 日本語, 中文 — follows the macOS language."],
+    navHow: "How it works", navSee: "What viewers see", navSettings: "Settings", navInstall: "Install",
+    dlShort: "Download", download: "Download for macOS", tryIt: "Try it right here",
+    eyebrow: "A menu bar app for macOS",
+    h1: '<span class="w">Record.</span> <span class="w">Stop.</span> <span class="w paste">⌘V.</span>',
+    sub: `Press ${HK} to record the screen. Press it again and the MP4 is <b>on your clipboard as a file</b> — paste it into any chat, issue or AI tool.`,
+    meta: { ver: v => `Version ${v}`, os: "macOS 15+", arch: "Apple Silicon · Intel", notarized: "Notarized by Apple" },
+    mFile: "File", mEdit: "Edit", mView: "View",
+    colTodo: "To do", colDoing: "In progress", colDone: "Done",
+    cardA: "Login button does nothing on second tap", cardB: "Settings sheet jumps on open", cardC: "Cache headers for assets",
+    cardD: "Dark mode for onboarding", cardE: "Write release notes",
+    cmtPh: "Leave a comment…", cmtBtn: "Send",
+    chat1: "Can you show me how the bug happens?", chat2: "A quick video is fine 🙏", chatPh: "Message #design-qa",
+    noteT: "Video copied to the clipboard",
+    watchDemo: "Watch demo", recStart: "Record", recStop: "Stop",
+    st: {
+      idle: `Your turn. Press ${HK} — or the red button — to start recording.`,
+      demo: "Playing the demo. Click anywhere on the screen to take over.",
+      prep: "Starting…",
+      rec: t => `<span class="tm">${t}</span> Recording. Click, drag cards, type a comment. Press ${HK} to stop.`,
+      fin: "Finishing and checking the MP4…",
+      copied: "The MP4 is on the clipboard as a file. Now press <kbd>⌘V</kbd> — or click ⌘V in the chat.",
+      pasted: "Attached and ready to send. That’s the whole app.",
+      touch: "Tap the red button to start recording.",
+    },
+    howK: "How it works", howT: 'Three keystrokes.<br><span class="g">That’s the whole app.</span>',
+    howL: "No window to open, no area to pick, no file to hunt for. It lives in the menu bar and waits for the shortcut.",
+    s1T: "Start anywhere", s1D: "In any app, recording starts on the display under the mouse. The menu bar icon turns red.",
+    s2T: "Show what you mean", s2D: "Reproduce the bug, the animation or the steps as usual. Clicks and keys show up in the video.",
+    s3T: "Paste it", s3D: "Press the shortcut again: the MP4 is checked, then copied to the clipboard as a file. ⌘V anywhere.",
+    vsOld: "The usual way",
+    oldSteps: ["Open the recorder", "Pick an area", "Record", "Stop", "Wait for the file", "Find it in Finder", "Drag it into the chat"],
+    oldTot: n => `<b>${n}</b> steps, two apps`, newTot: n => `<b>${n}</b> keystrokes`,
+    clipK: "The clipboard", clipT: 'Not a path.<br><span class="g">The file.</span>',
+    clipL: "Most tools save the video somewhere and leave the rest to you. CokacRecorder puts the MP4 itself on the clipboard, the same way Finder copies a file.",
+    cPath: "A path", cFile: "CokacRecorder",
+    cdTo: "to #design-qa",
+    clipPts: [
+      ["check", "<b>Checked before it’s copied.</b> The MP4 is verified first; a failed recording never touches your clipboard."],
+      ["paste", "<b>Pastes as an attachment</b> in apps that accept files: chat, issue trackers, mail, AI tools."],
+      ["folder", "<b>Also in the menu.</b> Show in Finder, copy again, pin the ones to keep."],
     ],
-    installTitle: "Install", installLead: "Signed with Developer ID and notarized by Apple, so it opens right after downloading.",
-    installStepsT: "Steps",
-    installSteps: [
-      "Open the DMG and drag <b>CokacRecorder</b> to <b>Applications</b>.",
-      "Open CokacRecorder from Applications. <span class=\"note\">macOS asks once to confirm an app downloaded from the internet.</span>",
-      "Choose <b>Start Recording</b> from the menu bar icon and allow the permissions.",
-      "<span class=\"note\">To update, quit CokacRecorder from its menu first, then replace it.</span>",
-    ],
-    permsT: "Permissions",
+    cdPath: "/Users/you/Movies/Screen Recording 2026-12-15 at 14.03.21.mov",
+    cdPathNote: "Just text. Nobody can open this but you.",
+    ovK: "What viewers see", ovT: 'Every click,<br><span class="g">impossible to miss.</span>',
+    ovL: "Overlays are drawn into the video, outlined in black and white so they show on any background — light, dark or busy.",
+    a1T: "Clicks", a1D: "A ring and a ripple where you click, with a label that says what happened.",
+    a2T: "Drags", a2D: "The path the pointer took, from Drag to Drop.",
+    a3T: "Every button", a3D: "Yellow for left, blue for right, green for the others. Double and triple clicks are named.",
+    a4T: "Keystrokes", a4D: "Typed text joins into one cap; shortcuts get an orange border. Never wider than the screen.",
+    setK: "Settings", setT: 'Make it yours.<br><span class="g">Try it here.</span>',
+    setL: "These are the app’s real options. Change one and watch the preview — the shortcut you set here also works in the demo above.",
+    gShortcut: "Shortcut", lShortcut: "Start / stop recording", hShortcut: "Click, then press a new combination with ⌘, ⌃ or ⌥.", hkListen: "Press keys…",
+    gShow: "In the video", lClicks: "Show mouse clicks", lKeys: "Show keystrokes", lH: "Horizontal position", lV: "Vertical position", lSize: "Text size", lTime: "Elapsed time in the menu bar",
+    gSound: "Sound", lSys: "System sound", lMic: "Microphone",
+    gVideo: "Video", lCodec: "Codec", lRes: "Resolution", lFps: "Frame rate",
+    res: ["Original", "Up to 1280×720", "Up to 1920×1080", "Up to 3840×2160"],
+    gDisk: "Free disk space", lFree: "Stop recording below",
+    disk: (lim, start) => `If free space falls below <b>${lim}</b> while recording, the recording stops, what was recorded is saved, and a window tells you. Starting needs <b>${start}</b>.`,
+    chipSys: "System sound", chipMic: "Microphone",
+    bK: "Details", bT: 'Small app.<br><span class="g">Careful about everything.</span>',
+    b1T: "The display under your mouse", b1D: "With several monitors, it records the one the pointer is on when you start. Retina and portrait displays keep their proportions.",
+    b2T: "System sound, and your voice", b2D: "Records what apps and the browser play. Turn the microphone on only when you want to narrate.",
+    b3T: "Plays everywhere", b3D: "H.264 by default, which opens anywhere. HEVC to record screens larger than 4K at full size.", bCodecMax: "HEVC: above 4K, full size",
+    b4T: "Cleans up after itself", b4D: "Old recordings go by age and total size (7 days, 5 GB by default). Pinned ones and the one on the clipboard stay.",
+    b5T: "Never fills your disk", b5D: "Set a floor from 100 MB to 100 GB. Below it the recording stops and is saved, and a window explains why.",
+    b6T: "Can’t record in secret", b6D: "While recording, the menu bar icon is red and macOS shows its own indicator. Neither can be hidden.",
+    b7T: "Nothing leaves your Mac", b7D: "No network at all. Recordings stay in <code>~/Library/Application Support/CokacRecorder</code>, or a folder you choose.",
+    b8T: "Speaks your language", b8D: "한국어, English, 日本語, 中文 — following the macOS language.",
+    iK: "Install", iT: 'Ready in<br><span class="g">a minute.</span>', iL: "Signed with Developer ID and notarized by Apple, so it opens right after downloading.",
+    i1T: "Drag to Applications", i1D: "Open the DMG and drag <b>CokacRecorder</b> to <b>Applications</b>.",
+    i2T: "Open it", i2D: "macOS asks once to confirm an app downloaded from the internet.",
+    i3T: "Allow screen recording", i3D: "Choose Start Recording in the menu bar, allow it in System Settings, then Quit & Reopen.",
+    gkT: "“CokacRecorder” is an app downloaded from the Internet.", gkD: "Are you sure you want to open it?", gkOk: "Open",
+    pOther: "Other apps", pPath: "Privacy & Security › Screen & System Audio Recording",
     perms: [
-      "<b>Screen & System Audio Recording</b> — needed to record the screen and system sound. After allowing it, choose “Quit & Reopen”.",
-      "<b>Input Monitoring</b> — only when keystroke display is on.",
-      "<b>Microphone</b> — only when microphone recording is on.",
-      "<span class=\"note\">The shortcut works without Accessibility permission.</span>",
+      ["Screen & System Audio Recording", "must", "Required", "To record the screen and system sound."],
+      ["Input Monitoring", "opt", "Only for keystrokes", "Asked only when the keystroke display is on."],
+      ["Microphone", "opt", "Only for the mic", "Asked only when microphone recording is on."],
     ],
-    privacyTitle: "Privacy",
-    privacy: [
-      "Nothing is sent anywhere — not video, sound, clipboard or file paths. The app uses no network.",
-      "Recordings stay on this Mac in <code>~/Library/Application Support/CokacRecorder</code>.",
-      "While recording, the menu bar icon is always red and macOS shows its own recording indicator. Neither can be hidden.",
-      "With keystroke display on, what you type stays in the video. Check before sharing.",
+    iUpd: "The shortcut needs no Accessibility permission. To update, quit CokacRecorder from its menu first, then replace it.",
+    fT: 'Show, don’t type.', fL: "The next time something is easier to show than to explain, it’s three keystrokes away.",
+    reqs: ["macOS 15 Sequoia or later", "Apple Silicon or Intel", "1.5 GB free to start recording (default)"],
+    copy: "Copy", copied: "Copied",
+  },
+  ko: {
+    navHow: "사용법", navSee: "영상에 보이는 것", navSettings: "설정", navInstall: "설치",
+    dlShort: "다운로드", download: "macOS용 다운로드", tryIt: "여기서 바로 해 보기",
+    eyebrow: "macOS 메뉴바 앱",
+    h1: '<span class="w">녹화.</span> <span class="w">정지.</span> <span class="w paste">⌘V.</span>',
+    sub: `${HK}로 화면 녹화를 시작하고, 한 번 더 누르면 MP4가 <b>파일 그대로 클립보드에</b>. 메신저, 이슈, AI 도구 어디든 붙여 넣으세요.`,
+    meta: { ver: v => `버전 ${v}`, os: "macOS 15 이상", arch: "Apple Silicon · Intel", notarized: "Apple 공증 완료" },
+    mFile: "파일", mEdit: "편집", mView: "보기",
+    colTodo: "할 일", colDoing: "진행 중", colDone: "완료",
+    cardA: "로그인 버튼을 두 번째 누르면 반응 없음", cardB: "설정 시트가 열릴 때 튐", cardC: "에셋 캐시 헤더",
+    cardD: "온보딩 다크 모드", cardE: "릴리스 노트 작성",
+    cmtPh: "댓글 남기기…", cmtBtn: "보내기",
+    chat1: "버그가 어떻게 생기는지 보여 줄 수 있어요?", chat2: "짧은 영상이면 충분해요 🙏", chatPh: "#design-qa에 메시지 보내기",
+    noteT: "영상을 클립보드에 복사했습니다",
+    watchDemo: "데모 보기", recStart: "녹화", recStop: "정지",
+    st: {
+      idle: `이제 직접 해 보세요. ${HK}(또는 빨간 버튼)을 누르면 녹화가 시작됩니다.`,
+      demo: "데모 재생 중. 화면을 클릭하면 직접 해 볼 수 있어요.",
+      prep: "시작하는 중…",
+      rec: t => `<span class="tm">${t}</span> 녹화 중. 클릭하고, 카드를 끌고, 댓글을 입력해 보세요. ${HK}로 정지.`,
+      fin: "마무리하고 MP4를 검증하는 중…",
+      copied: "MP4가 파일로 클립보드에 있습니다. 이제 <kbd>⌘V</kbd>를 누르거나 채팅의 ⌘V를 클릭하세요.",
+      pasted: "첨부 완료, 바로 보낼 수 있습니다. 이게 앱의 전부입니다.",
+      touch: "빨간 버튼을 누르면 녹화가 시작됩니다.",
+    },
+    howK: "사용법", howT: '키 세 번.<br><span class="g">그게 전부입니다.</span>',
+    howL: "녹화 창을 열 필요도, 영역을 고를 필요도, 파일을 찾을 필요도 없습니다. 메뉴바에 있다가 단축키를 기다립니다.",
+    s1T: "어디서든 시작", s1D: "어느 앱에서든 마우스가 있는 화면의 녹화가 시작됩니다. 메뉴바 아이콘이 빨갛게 바뀝니다.",
+    s2T: "보여 줄 것을 그대로", s2D: "버그, 애니메이션, 조작 순서를 평소처럼 재현하세요. 클릭과 키 입력이 영상에 표시됩니다.",
+    s3T: "붙여 넣기", s3D: "단축키를 다시 누르면 MP4를 검증한 뒤 파일로 클립보드에 복사합니다. 어디서든 ⌘V.",
+    vsOld: "보통의 방법",
+    oldSteps: ["녹화 도구 열기", "영역 고르기", "녹화", "정지", "파일 저장 기다리기", "Finder에서 찾기", "채팅으로 끌어다 놓기"],
+    oldTot: n => `<b>${n}</b>단계, 앱 두 개`, newTot: n => `키 <b>${n}</b>번`,
+    clipK: "클립보드", clipT: '경로가 아니라<br><span class="g">파일 그 자체.</span>',
+    clipL: "대부분의 도구는 영상을 어딘가에 저장하고 나머지는 사용자에게 맡깁니다. CokacRecorder는 Finder가 파일을 복사하듯 MP4 파일 자체를 클립보드에 넣습니다.",
+    cPath: "경로 복사", cFile: "CokacRecorder",
+    cdTo: "#design-qa에게",
+    clipPts: [
+      ["check", "<b>검증한 뒤에 복사.</b> MP4를 먼저 확인하고, 녹화에 실패하면 클립보드를 건드리지 않습니다."],
+      ["paste", "<b>첨부 파일로 붙여 넣기.</b> 파일을 받는 앱이면 메신저, 이슈 트래커, 메일, AI 도구 어디든."],
+      ["folder", "<b>메뉴에서도.</b> Finder에서 보기, 다시 복사하기, 남길 영상 고정하기."],
     ],
-    reqT: "Requirements",
-    reqs: ["macOS 15 Sequoia or later", "Apple Silicon or Intel Mac", "1.5 GB free disk space (checked when recording starts)"],
-    footVersion: v => `CokacRecorder ${v}`,
+    cdPath: "/Users/you/Movies/화면 기록 2026-12-15 오후 2.03.21.mov",
+    cdPathNote: "그냥 글자입니다. 나 말고는 아무도 열 수 없어요.",
+    ovK: "영상에 보이는 것", ovT: '모든 클릭이<br><span class="g">눈에 들어옵니다.</span>',
+    ovL: "표시는 영상에 그려집니다. 검정과 흰색 두 겹 테두리라 밝은 화면, 어두운 화면, 복잡한 화면 어디서든 보입니다.",
+    a1T: "클릭", a1D: "누른 곳에 원과 물결, 그리고 무엇을 했는지 알려 주는 글자.",
+    a2T: "드래그", a2D: "포인터가 지나간 경로를 Drag부터 Drop까지.",
+    a3T: "모든 버튼", a3D: "왼쪽은 노랑, 오른쪽은 파랑, 그 밖의 버튼은 초록. 더블·트리플 클릭은 이름으로.",
+    a4T: "키 입력", a4D: "입력한 글자는 하나로 이어지고, 단축키는 주황 테두리. 화면 너비를 절대 넘지 않습니다.",
+    setK: "설정", setT: '내 방식대로.<br><span class="g">여기서 바로 바꿔 보세요.</span>',
+    setL: "앱의 실제 설정 항목입니다. 바꾸면 미리보기에 바로 반영되고, 여기서 정한 단축키는 위 데모에서도 동작합니다.",
+    gShortcut: "단축키", lShortcut: "녹화 시작 / 정지", hShortcut: "클릭한 뒤 ⌘, ⌃, ⌥ 중 하나를 포함한 새 조합을 누르세요.", hkListen: "키를 누르세요…",
+    gShow: "영상에 표시", lClicks: "마우스 클릭 표시", lKeys: "키 입력 표시", lH: "가로 위치", lV: "세로 위치", lSize: "글자 크기", lTime: "메뉴바에 경과 시간 표시",
+    gSound: "소리", lSys: "시스템 소리", lMic: "마이크",
+    gVideo: "영상", lCodec: "코덱", lRes: "해상도", lFps: "프레임 레이트",
+    res: ["원본", "1280×720 이내", "1920×1080 이내", "3840×2160 이내"],
+    gDisk: "디스크 여유 공간", lFree: "녹화를 멈추는 여유 공간",
+    disk: (lim, start) => `녹화 중 여유 공간이 <b>${lim}</b> 아래로 떨어지면 녹화를 끝내고, 그때까지의 영상을 저장한 뒤 알림 창을 띄웁니다. 시작하려면 <b>${start}</b>가 필요합니다.`,
+    chipSys: "시스템 소리", chipMic: "마이크",
+    bK: "디테일", bT: '작은 앱.<br><span class="g">모든 것에 신경 썼습니다.</span>',
+    b1T: "마우스가 있는 화면", b1D: "모니터가 여러 대면 시작할 때 포인터가 있는 모니터를 녹화합니다. Retina와 세로 모니터도 비율 그대로.",
+    b2T: "시스템 소리, 그리고 내 목소리", b2D: "앱과 브라우저 소리를 함께 녹음합니다. 설명을 곁들이고 싶을 때만 마이크를 켜세요.",
+    b3T: "어디서나 재생", b3D: "기본은 어디서든 열리는 H.264. 4K보다 큰 화면을 원본 크기로 녹화하려면 HEVC.", bCodecMax: "HEVC: 4K 초과도 원본 크기",
+    b4T: "알아서 정리", b4D: "기간과 전체 용량 기준으로 오래된 영상을 정리합니다(기본 7일, 5 GB). 고정한 영상과 클립보드의 영상은 남깁니다.",
+    b5T: "디스크를 가득 채우지 않게", b5D: "100 MB부터 100 GB까지 한계를 정하세요. 그 아래로 내려가면 녹화를 멈추고 저장한 뒤 이유를 알려 줍니다.",
+    b6T: "몰래 녹화할 수 없게", b6D: "녹화 중에는 메뉴바 아이콘이 빨갛고 macOS의 녹화 표시도 함께 뜹니다. 둘 다 숨길 수 없습니다.",
+    b7T: "Mac 밖으로 나가지 않습니다", b7D: "네트워크를 전혀 쓰지 않습니다. 영상은 <code>~/Library/Application Support/CokacRecorder</code> 또는 직접 고른 폴더에만 저장됩니다.",
+    b8T: "4개 언어", b8D: "한국어, English, 日本語, 中文. macOS 언어를 따라갑니다.",
+    iK: "설치", iT: '1분이면<br><span class="g">준비 끝.</span>', iL: "Developer ID로 서명하고 Apple 공증을 받아, 다운로드해서 바로 열 수 있습니다.",
+    i1T: "응용 프로그램으로 끌기", i1D: "DMG를 열고 <b>CokacRecorder</b>를 <b>응용 프로그램</b> 폴더로 끌어다 놓습니다.",
+    i2T: "열기", i2D: "처음 열 때 ‘인터넷에서 다운로드한 앱’ 확인 창이 한 번 뜹니다.",
+    i3T: "화면 기록 허용", i3D: "메뉴바에서 녹화 시작을 누르고 시스템 설정에서 허용한 뒤, ‘종료 후 다시 열기’를 누르세요.",
+    gkT: "‘CokacRecorder’은(는) 인터넷에서 다운로드한 앱입니다.", gkD: "열겠습니까?", gkOk: "열기",
+    pOther: "다른 앱", pPath: "개인정보 보호 및 보안 › 화면 및 시스템 오디오 녹음",
+    perms: [
+      ["화면 및 시스템 오디오 녹음", "must", "필수", "화면과 시스템 소리를 녹화하는 데 필요합니다."],
+      ["입력 모니터링", "opt", "키 입력 표시 때만", "키 입력 표시를 켰을 때만 요청합니다."],
+      ["마이크", "opt", "마이크 녹음 때만", "마이크 녹음을 켰을 때만 요청합니다."],
+    ],
+    iUpd: "단축키는 손쉬운 사용 권한 없이 동작합니다. 업데이트할 때는 메뉴에서 CokacRecorder를 먼저 종료한 뒤 교체하세요.",
+    fT: '말 대신, 보여 주세요.', fL: "설명하기보다 보여 주는 게 빠른 순간, 키 세 번이면 됩니다.",
+    reqs: ["macOS 15 Sequoia 이상", "Apple Silicon 또는 Intel", "녹화 시작 시 여유 공간 1.5 GB (기본값)"],
+    copy: "복사", copied: "복사됨",
   },
   ja: {
-    tagline: "画面録画をスクリーンショットのコピーと同じくらい簡単に。<br><kbd>⌃⌥⌘R</kbd>で録画、もう一度押せばMP4がクリップボードに。すぐ<kbd>⌘V</kbd>。",
-    download: "macOS版をダウンロード",
-    metaVersion: v => `バージョン ${v}`, metaReq: "macOS 15以降", metaArch: "Apple Silicon · Intel", metaNotarized: "Apple公証済み",
-    howTitle: "使い方は3ステップ", howLead: "録画画面を開く、範囲を選ぶ、ファイルを探す、どれも必要ありません。",
-    step1T: "<kbd>⌃⌥⌘R</kbd>を押す", step1D: "どのアプリでも、マウスのある画面の録画が始まります。メニューバーのアイコンが赤くなります。",
-    step2T: "見せたいことを再現", step2D: "バグやアニメーション、操作手順をいつも通りに。クリックとキー入力が動画に表示されます。",
-    step3T: "もう一度<kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4を確認したうえで、ファイルとしてクリップボードにコピーします。AIツールやチャットにそのまま貼り付けられます。",
-    featTitle: "機能", featLead: "開発者・デザイナー・QAが画面を短い動画でやり取りするのに必要なものだけ。",
-    features: [
-      ["⌨️", "グローバルショートカット1つ", "同じショートカットで開始・停止。設定で変更できます。"],
-      ["📋", "ファイルとしてコピー", "パスではなくMP4ファイル自体をコピーするので、⌘Vで添付できます。録画に失敗したらクリップボードは変更しません。"],
-      ["🖱️", "クリック・ドラッグ表示", "押した位置の円とリング、ドラッグの軌跡、Click · Drag · Drop の文字が動画に残ります。どんな背景でも見える二重の縁取り。"],
-      ["🔤", "キー入力表示", "押したキーやショートカットを画面下部に表示。パスワード欄のキーはmacOSが渡さないため表示されません。"],
-      ["🔊", "システムの音・マイク", "アプリやブラウザの音を一緒に録音。マイクは必要なときだけオンに。"],
-      ["🎞️", "H.264またはHEVC", "標準はどこでも再生できるH.264、4Kより大きい画面を元のまま録画するならHEVC。解像度とフレームレートも選べます。"],
-      ["🖥️", "複数ディスプレイ", "録画開始時にマウスのあるディスプレイを録画。Retinaや縦向きも比率そのまま。"],
-      ["🧹", "自動整理", "期間と容量で古い録画を整理。固定した録画とクリップボード上の録画は残します。オフにもできます。"],
-      ["🌐", "4言語", "한국어、English、日本語、中文。macOSの言語に合わせて自動で切り替わります。"],
+    navHow: "使い方", navSee: "動画に映るもの", navSettings: "設定", navInstall: "インストール",
+    dlShort: "ダウンロード", download: "macOS版をダウンロード", tryIt: "ここで試す",
+    eyebrow: "macOSのメニューバーアプリ",
+    h1: '<span class="w">録画。</span><span class="w">停止。</span><span class="w paste">⌘V。</span>',
+    sub: `${HK}で画面録画を開始。もう一度押せばMP4が<b>ファイルのままクリップボードに</b>。チャット、Issue、AIツールにそのまま貼り付けられます。`,
+    meta: { ver: v => `バージョン ${v}`, os: "macOS 15以降", arch: "Apple Silicon · Intel", notarized: "Apple公証済み" },
+    mFile: "ファイル", mEdit: "編集", mView: "表示",
+    colTodo: "未着手", colDoing: "進行中", colDone: "完了",
+    cardA: "ログインボタンを2回目に押すと反応しない", cardB: "設定シートが開くときにずれる", cardC: "アセットのキャッシュヘッダー",
+    cardD: "オンボーディングのダークモード", cardE: "リリースノートを書く",
+    cmtPh: "コメントを入力…", cmtBtn: "送信",
+    chat1: "バグの起き方を見せてもらえますか？", chat2: "短い動画で大丈夫です 🙏", chatPh: "#design-qa へメッセージ",
+    noteT: "動画をクリップボードにコピーしました",
+    watchDemo: "デモを見る", recStart: "録画", recStop: "停止",
+    st: {
+      idle: `あなたの番です。${HK}（または赤いボタン）で録画を開始。`,
+      demo: "デモを再生中。画面をクリックすると自分で試せます。",
+      prep: "開始中…",
+      rec: t => `<span class="tm">${t}</span> 録画中。クリック、カードのドラッグ、コメント入力を試してください。${HK}で停止。`,
+      fin: "仕上げてMP4を確認中…",
+      copied: "MP4がファイルとしてクリップボードにあります。<kbd>⌘V</kbd>を押すか、チャットの⌘Vをクリック。",
+      pasted: "添付完了、そのまま送れます。これがアプリのすべてです。",
+      touch: "赤いボタンをタップすると録画が始まります。",
+    },
+    howK: "使い方", howT: 'キーを3回。<br><span class="g">それだけです。</span>',
+    howL: "録画ウインドウを開く、範囲を選ぶ、ファイルを探す、どれも不要。メニューバーでショートカットを待っています。",
+    s1T: "どこでも開始", s1D: "どのアプリでも、マウスのある画面の録画が始まります。メニューバーのアイコンが赤くなります。",
+    s2T: "見せたいことをそのまま", s2D: "バグやアニメーション、操作手順をいつも通りに。クリックとキー入力が動画に表示されます。",
+    s3T: "貼り付け", s3D: "もう一度ショートカットを押すとMP4を確認し、ファイルとしてクリップボードへ。どこでも⌘V。",
+    vsOld: "よくあるやり方",
+    oldSteps: ["録画ツールを開く", "範囲を選ぶ", "録画", "停止", "保存を待つ", "Finderで探す", "チャットへドラッグ"],
+    oldTot: n => `<b>${n}</b>ステップ、アプリ2つ`, newTot: n => `キー<b>${n}</b>回`,
+    clipK: "クリップボード", clipT: 'パスではなく<br><span class="g">ファイルそのもの。</span>',
+    clipL: "多くのツールは動画をどこかに保存して、あとは任せきり。CokacRecorderはFinderがファイルをコピーするのと同じように、MP4ファイル自体をクリップボードに入れます。",
+    cPath: "パスをコピー", cFile: "CokacRecorder",
+    cdTo: "#design-qa へ",
+    clipPts: [
+      ["check", "<b>確認してからコピー。</b>まずMP4を検証し、録画に失敗したらクリップボードは変更しません。"],
+      ["paste", "<b>添付ファイルとして貼り付け。</b>ファイルを受け付けるアプリなら、チャット、Issue、メール、AIツールどこでも。"],
+      ["folder", "<b>メニューからも。</b>Finderで表示、再コピー、残したい録画の固定。"],
     ],
-    installTitle: "インストール", installLead: "Developer IDで署名し、Appleの公証を受けたアプリなので、ダウンロード後すぐに開けます。",
-    installStepsT: "手順",
-    installSteps: [
-      "DMGを開き、<b>CokacRecorder</b>を<b>アプリケーション</b>フォルダへドラッグします。",
-      "アプリケーションからCokacRecorderを開きます。<span class=\"note\">初回は「インターネットからダウンロードされたアプリ」の確認が1回表示されます。</span>",
-      "メニューバーのアイコンから<b>録画を開始</b>を選び、許可を与えます。",
-      "<span class=\"note\">アップデート時は、先にメニューからCokacRecorderを終了してから置き換えてください。</span>",
-    ],
-    permsT: "必要な許可",
+    cdPath: "/Users/you/Movies/画面収録 2026-12-15 14.03.21.mov",
+    cdPathNote: "ただの文字列。自分以外は開けません。",
+    ovK: "動画に映るもの", ovT: 'すべてのクリックが<br><span class="g">見逃せない。</span>',
+    ovL: "表示は動画に描き込まれます。黒と白の二重の縁取りなので、明るい画面でも暗い画面でも、ごちゃごちゃした画面でも見えます。",
+    a1T: "クリック", a1D: "押した場所にリングと波紋、何をしたかを示すラベル。",
+    a2T: "ドラッグ", a2D: "ポインタの軌跡をDragからDropまで。",
+    a3T: "すべてのボタン", a3D: "左は黄、右は青、その他は緑。ダブル・トリプルクリックは名前で表示。",
+    a4T: "キー入力", a4D: "入力した文字はひとつにまとまり、ショートカットはオレンジの縁取り。画面幅を超えることはありません。",
+    setK: "設定", setT: '自分好みに。<br><span class="g">ここで試せます。</span>',
+    setL: "アプリの実際の設定項目です。変えるとプレビューにすぐ反映され、ここで決めたショートカットは上のデモでも使えます。",
+    gShortcut: "ショートカット", lShortcut: "録画の開始 / 停止", hShortcut: "クリックしてから、⌘・⌃・⌥のいずれかを含む組み合わせを押してください。", hkListen: "キーを押してください…",
+    gShow: "動画に表示", lClicks: "マウスクリックを表示", lKeys: "キー入力を表示", lH: "横の位置", lV: "縦の位置", lSize: "文字サイズ", lTime: "メニューバーに経過時間を表示",
+    gSound: "サウンド", lSys: "システムの音", lMic: "マイク",
+    gVideo: "動画", lCodec: "コーデック", lRes: "解像度", lFps: "フレームレート",
+    res: ["オリジナル", "1280×720以内", "1920×1080以内", "3840×2160以内"],
+    gDisk: "ディスクの空き容量", lFree: "録画を止める空き容量",
+    disk: (lim, start) => `録画中に空き容量が<b>${lim}</b>を下回ると録画を終了し、それまでの映像を保存してからお知らせウインドウを表示します。開始には<b>${start}</b>必要です。`,
+    chipSys: "システムの音", chipMic: "マイク",
+    bK: "ディテール", bT: '小さなアプリ。<br><span class="g">隅々まで丁寧に。</span>',
+    b1T: "マウスのあるディスプレイ", b1D: "複数のモニタがあれば、開始時にポインタのあるモニタを録画。Retinaや縦向きも比率そのまま。",
+    b2T: "システムの音と、あなたの声", b2D: "アプリやブラウザの音を一緒に録音。説明を入れたいときだけマイクをオンに。",
+    b3T: "どこでも再生", b3D: "標準はどこでも開けるH.264。4Kより大きい画面を元のサイズで録画するならHEVC。", bCodecMax: "HEVC：4K超も元のサイズ",
+    b4T: "自動で整理", b4D: "期間と合計サイズで古い録画を整理（標準は7日、5 GB）。固定した録画とクリップボード上の録画は残します。",
+    b5T: "ディスクを使い切らない", b5D: "100 MBから100 GBまで下限を設定。下回ると録画を止めて保存し、理由をお知らせします。",
+    b6T: "こっそり録画はできない", b6D: "録画中はメニューバーのアイコンが赤く、macOSの録画表示も出ます。どちらも隠せません。",
+    b7T: "Macの外には出ません", b7D: "ネットワークを一切使いません。録画は <code>~/Library/Application Support/CokacRecorder</code> または選んだフォルダにだけ保存されます。",
+    b8T: "4つの言語", b8D: "한국어、English、日本語、中文。macOSの言語に合わせます。",
+    iK: "インストール", iT: '1分で<br><span class="g">準備完了。</span>', iL: "Developer IDで署名し、Appleの公証を受けているので、ダウンロード後すぐに開けます。",
+    i1T: "アプリケーションへドラッグ", i1D: "DMGを開き、<b>CokacRecorder</b>を<b>アプリケーション</b>へドラッグ。",
+    i2T: "開く", i2D: "初回だけ「インターネットからダウンロードされたアプリ」の確認が表示されます。",
+    i3T: "画面収録を許可", i3D: "メニューバーで録画を開始し、システム設定で許可してから「終了して再度開く」を選びます。",
+    gkT: "“CokacRecorder”はインターネットからダウンロードされたアプリです。", gkD: "開いてもよろしいですか？", gkOk: "開く",
+    pOther: "ほかのアプリ", pPath: "プライバシーとセキュリティ › 画面とシステムオーディオ収録",
     perms: [
-      "<b>画面とシステムオーディオ収録</b> — 画面とシステムの音の録画に必要です。許可後「終了して再度開く」を選んでください。",
-      "<b>入力監視</b> — キー入力表示がオンのときのみ。",
-      "<b>マイク</b> — マイク録音がオンのときのみ。",
-      "<span class=\"note\">ショートカットはアクセシビリティの許可なしで動作します。</span>",
+      ["画面とシステムオーディオ収録", "must", "必須", "画面とシステムの音の録画に必要です。"],
+      ["入力監視", "opt", "キー入力表示のときだけ", "キー入力表示がオンのときだけ求めます。"],
+      ["マイク", "opt", "マイク録音のときだけ", "マイク録音がオンのときだけ求めます。"],
     ],
-    privacyTitle: "プライバシー",
-    privacy: [
-      "動画、音、クリップボード、ファイルパスをどこにも送信しません。ネットワークを使いません。",
-      "録画はこのMacの <code>~/Library/Application Support/CokacRecorder</code> にのみ保存されます。",
-      "録画中はメニューバーのアイコンが常に赤く、macOSの録画表示も出ます。どちらも隠せません。",
-      "キー入力表示をオンにすると入力内容が動画に残ります。共有前に確認してください。",
-    ],
-    reqT: "動作環境",
-    reqs: ["macOS 15 Sequoia以降", "Apple SiliconまたはIntel Mac", "ディスク空き容量1.5GB以上（録画開始時）"],
-    footVersion: v => `CokacRecorder ${v}`,
+    iUpd: "ショートカットはアクセシビリティの許可なしで動作します。アップデート時は、先にメニューからCokacRecorderを終了してから置き換えてください。",
+    fT: '説明より、見せよう。', fL: "言葉より見せたほうが早いとき、キー3回で届けられます。",
+    reqs: ["macOS 15 Sequoia以降", "Apple SiliconまたはIntel", "録画開始時に空き容量1.5 GB（標準設定）"],
+    copy: "コピー", copied: "コピーしました",
   },
   zh: {
-    tagline: "让录屏像复制截图一样简单。<br>按 <kbd>⌃⌥⌘R</kbd> 开始录制，再按一次，MP4 就在剪贴板里。直接 <kbd>⌘V</kbd>。",
-    download: "下载 macOS 版",
-    metaVersion: v => `版本 ${v}`, metaReq: "macOS 15 或更高版本", metaArch: "Apple Silicon · Intel", metaNotarized: "已通过 Apple 公证",
-    howTitle: "三步完成", howLead: "无需打开录制窗口、选择区域或查找文件。",
-    step1T: "按 <kbd>⌃⌥⌘R</kbd>", step1D: "无论在哪个应用中，都会开始录制鼠标所在的屏幕。菜单栏图标变为红色。",
-    step2T: "照常演示", step2D: "像平时一样复现错误、动画或操作步骤。点击和按键会显示在视频中。",
-    step3T: "再按 <kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4 经过检查后会以文件形式复制到剪贴板。直接粘贴到 AI 工具或聊天中即可。",
-    featTitle: "功能", featLead: "只保留开发者、设计师和测试人员用短视频分享屏幕所需的功能。",
-    features: [
-      ["⌨️", "一个全局快捷键", "同一快捷键开始和停止录制，可在设置中更改。"],
-      ["📋", "以文件形式复制", "复制的是 MP4 文件本身而不是路径，⌘V 即可附加。录制失败时不会改动剪贴板。"],
-      ["🖱️", "点击与拖动", "点击处的圆圈和圆环、拖动路径以及 Click · Drag · Drop 文字会留在视频中，双层描边在任何背景上都清晰。"],
-      ["🔤", "按键显示", "在屏幕底部显示按下的键和快捷键。密码输入框中的按键不会由 macOS 传出，因此不会显示。"],
-      ["🔊", "系统声音 · 麦克风", "同时录制应用和浏览器的声音。麦克风只在需要时开启。"],
-      ["🎞️", "H.264 或 HEVC", "默认使用到处都能播放的 H.264；要按原尺寸录制大于 4K 的屏幕时选 HEVC。也可选择分辨率和帧率。"],
-      ["🖥️", "多显示器", "开始录制时录制鼠标所在的显示器。Retina 和竖屏显示器保持原比例。"],
-      ["🧹", "自动清理", "按时间和容量清理旧录制。已固定的和剪贴板中的录制会保留。也可以关闭。"],
-      ["🌐", "四种语言", "한국어、English、日本語、中文，跟随 macOS 语言自动切换。"],
+    navHow: "使用方法", navSee: "视频里看到什么", navSettings: "设置", navInstall: "安装",
+    dlShort: "下载", download: "下载 macOS 版", tryIt: "在这里直接试试",
+    eyebrow: "macOS 菜单栏应用",
+    h1: '<span class="w">录制。</span><span class="w">停止。</span><span class="w paste">⌘V。</span>',
+    sub: `按 ${HK} 开始录屏，再按一次，MP4 就<b>以文件形式进入剪贴板</b>。粘贴到聊天、Issue 或 AI 工具里即可。`,
+    meta: { ver: v => `版本 ${v}`, os: "macOS 15 或更高版本", arch: "Apple Silicon · Intel", notarized: "已通过 Apple 公证" },
+    mFile: "文件", mEdit: "编辑", mView: "显示",
+    colTodo: "待办", colDoing: "进行中", colDone: "完成",
+    cardA: "第二次点按登录按钮没有反应", cardB: "设置面板打开时跳动", cardC: "资源缓存头",
+    cardD: "引导页深色模式", cardE: "撰写发布说明",
+    cmtPh: "留下评论…", cmtBtn: "发送",
+    chat1: "能演示一下这个错误是怎么出现的吗？", chat2: "一个短视频就够了 🙏", chatPh: "发送消息到 #design-qa",
+    noteT: "视频已复制到剪贴板",
+    watchDemo: "观看演示", recStart: "录制", recStop: "停止",
+    st: {
+      idle: `轮到你了。按 ${HK}（或红色按钮）开始录制。`,
+      demo: "正在播放演示。点击屏幕即可亲自试试。",
+      prep: "正在开始…",
+      rec: t => `<span class="tm">${t}</span> 录制中。点击、拖动卡片、输入评论试试。按 ${HK} 停止。`,
+      fin: "正在完成并检查 MP4…",
+      copied: "MP4 已以文件形式在剪贴板中。按 <kbd>⌘V</kbd>，或点击聊天中的 ⌘V。",
+      pasted: "已附加，可以直接发送。这就是整个应用。",
+      touch: "点按红色按钮开始录制。",
+    },
+    howK: "使用方法", howT: '按三次键。<br><span class="g">就这么简单。</span>',
+    howL: "无需打开录制窗口、选择区域或查找文件。它待在菜单栏里，等待快捷键。",
+    s1T: "随处开始", s1D: "无论在哪个应用中，都会录制鼠标所在的屏幕。菜单栏图标变为红色。",
+    s2T: "照常演示", s2D: "像平时一样复现错误、动画或操作步骤。点击和按键会显示在视频中。",
+    s3T: "粘贴", s3D: "再按一次快捷键：MP4 经过检查后以文件形式复制到剪贴板。随处 ⌘V。",
+    vsOld: "通常的做法",
+    oldSteps: ["打开录屏工具", "选择区域", "录制", "停止", "等待保存", "在访达中查找", "拖进聊天"],
+    oldTot: n => `<b>${n}</b> 步，两个应用`, newTot: n => `按键 <b>${n}</b> 次`,
+    clipK: "剪贴板", clipT: '不是路径，<br><span class="g">而是文件本身。</span>',
+    clipL: "大多数工具把视频存到某处，剩下的交给你。CokacRecorder 像访达复制文件一样，把 MP4 文件本身放进剪贴板。",
+    cPath: "复制路径", cFile: "CokacRecorder",
+    cdTo: "发给 #design-qa",
+    clipPts: [
+      ["check", "<b>先检查再复制。</b>先验证 MP4；录制失败时不会改动剪贴板。"],
+      ["paste", "<b>作为附件粘贴。</b>只要应用接受文件：聊天、Issue、邮件、AI 工具都可以。"],
+      ["folder", "<b>菜单里也有。</b>在访达中显示、再次复制、固定要保留的录制。"],
     ],
-    installTitle: "安装", installLead: "应用已使用 Developer ID 签名并通过 Apple 公证，下载后即可打开。",
-    installStepsT: "步骤",
-    installSteps: [
-      "打开 DMG，将 <b>CokacRecorder</b> 拖到<b>应用程序</b>文件夹。",
-      "从应用程序中打开 CokacRecorder。<span class=\"note\">首次打开时会出现一次“从互联网下载的应用”确认。</span>",
-      "在菜单栏图标中选择<b>开始录制</b>，并允许所需权限。",
-      "<span class=\"note\">更新时，请先从菜单退出 CokacRecorder 再替换。</span>",
-    ],
-    permsT: "所需权限",
+    cdPath: "/Users/you/Movies/录屏 2026-12-15 14.03.21.mov",
+    cdPathNote: "只是一串文字，除了你没人能打开。",
+    ovK: "视频里看到什么", ovT: '每一次点击，<br><span class="g">都不会错过。</span>',
+    ovL: "标记直接画进视频。黑白双层描边，在亮色、暗色或复杂的背景上都清晰可见。",
+    a1T: "点击", a1D: "点击处的圆环和波纹，以及说明发生了什么的文字。",
+    a2T: "拖动", a2D: "指针走过的路径，从 Drag 到 Drop。",
+    a3T: "每个按键", a3D: "左键黄色，右键蓝色，其他按键绿色。双击、三击会写明。",
+    a4T: "按键", a4D: "输入的文字连成一段，快捷键带橙色边框。永远不会超出屏幕宽度。",
+    setK: "设置", setT: '按你的方式。<br><span class="g">在这里试试。</span>',
+    setL: "这些是应用里真实的选项。改动后预览立即更新；在这里设置的快捷键在上方演示中同样有效。",
+    gShortcut: "快捷键", lShortcut: "开始 / 停止录制", hShortcut: "点击后按下包含 ⌘、⌃ 或 ⌥ 的新组合键。", hkListen: "请按键…",
+    gShow: "在视频中显示", lClicks: "显示鼠标点击", lKeys: "显示按键", lH: "水平位置", lV: "垂直位置", lSize: "文字大小", lTime: "在菜单栏显示已录制时间",
+    gSound: "声音", lSys: "系统声音", lMic: "麦克风",
+    gVideo: "视频", lCodec: "编码", lRes: "分辨率", lFps: "帧率",
+    res: ["原始尺寸", "不超过 1280×720", "不超过 1920×1080", "不超过 3840×2160"],
+    gDisk: "磁盘可用空间", lFree: "低于此空间时停止录制",
+    disk: (lim, start) => `录制时可用空间低于 <b>${lim}</b>，会停止录制、保存已录内容并弹出提示窗口。开始录制需要 <b>${start}</b>。`,
+    chipSys: "系统声音", chipMic: "麦克风",
+    bK: "细节", bT: '小巧的应用，<br><span class="g">每处都用心。</span>',
+    b1T: "鼠标所在的显示器", b1D: "有多台显示器时，录制开始时指针所在的那台。Retina 和竖屏显示器保持原比例。",
+    b2T: "系统声音，还有你的声音", b2D: "同时录制应用和浏览器的声音。想要讲解时再打开麦克风。",
+    b3T: "随处播放", b3D: "默认使用到处都能打开的 H.264。要按原尺寸录制大于 4K 的屏幕时选 HEVC。", bCodecMax: "HEVC：超过 4K 也保持原尺寸",
+    b4T: "自动清理", b4D: "按时间和总容量清理旧录制（默认 7 天、5 GB）。已固定的和剪贴板中的录制会保留。",
+    b5T: "不会塞满磁盘", b5D: "设置 100 MB 到 100 GB 的下限。低于它时停止录制并保存，再告诉你原因。",
+    b6T: "无法偷偷录制", b6D: "录制时菜单栏图标为红色，macOS 也会显示自己的录制标志，二者都无法隐藏。",
+    b7T: "不离开你的 Mac", b7D: "完全不使用网络。录制只保存在 <code>~/Library/Application Support/CokacRecorder</code> 或你选择的文件夹。",
+    b8T: "四种语言", b8D: "한국어、English、日本語、中文，跟随 macOS 语言。",
+    iK: "安装", iT: '一分钟<br><span class="g">即可就绪。</span>', iL: "已使用 Developer ID 签名并通过 Apple 公证，下载后即可打开。",
+    i1T: "拖到应用程序", i1D: "打开 DMG，将 <b>CokacRecorder</b> 拖到<b>应用程序</b>文件夹。",
+    i2T: "打开", i2D: "首次打开时会出现一次“从互联网下载的应用”确认。",
+    i3T: "允许录屏", i3D: "在菜单栏中选择开始录制，在系统设置中允许后，选择“退出并重新打开”。",
+    gkT: "“CokacRecorder”是从互联网下载的应用。", gkD: "你确定要打开吗？", gkOk: "打开",
+    pOther: "其他应用", pPath: "隐私与安全性 › 录屏与系统录音",
     perms: [
-      "<b>录屏与系统录音</b> — 录制屏幕和系统声音所必需。允许后请选择“退出并重新打开”。",
-      "<b>输入监控</b> — 仅在开启按键显示时需要。",
-      "<b>麦克风</b> — 仅在开启麦克风录制时需要。",
-      "<span class=\"note\">快捷键无需辅助功能权限即可使用。</span>",
+      ["录屏与系统录音", "must", "必需", "录制屏幕和系统声音所必需。"],
+      ["输入监控", "opt", "仅按键显示", "仅在开启按键显示时请求。"],
+      ["麦克风", "opt", "仅麦克风录制", "仅在开启麦克风录制时请求。"],
     ],
-    privacyTitle: "隐私",
-    privacy: [
-      "不会把视频、声音、剪贴板或文件路径发送到任何地方。应用不使用网络。",
-      "录制只保存在本机的 <code>~/Library/Application Support/CokacRecorder</code>。",
-      "录制时菜单栏图标始终为红色，macOS 也会显示自己的录制标志，二者都无法隐藏。",
-      "开启按键显示后，输入的内容会留在视频中。分享前请检查。",
-    ],
-    reqT: "系统要求",
-    reqs: ["macOS 15 Sequoia 或更高版本", "Apple Silicon 或 Intel Mac", "可用磁盘空间 1.5 GB 以上（开始录制时检查）"],
-    footVersion: v => `CokacRecorder ${v}`,
+    iUpd: "快捷键无需辅助功能权限。更新时，请先从菜单退出 CokacRecorder 再替换。",
+    fT: '与其描述，不如展示。', fL: "下次遇到展示比解释更快的时候，只需按三次键。",
+    reqs: ["macOS 15 Sequoia 或更高版本", "Apple Silicon 或 Intel", "开始录制时需 1.5 GB 可用空间（默认）"],
+    copy: "复制", copied: "已复制",
   },
 };
 
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isTouchOnly = matchMedia("(hover: none) and (pointer: coarse)").matches;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ============================================================
+// Shortcut (changeable in the settings playground)
+// ============================================================
+const hotkey = { ctrl: true, alt: true, shift: false, meta: true, code: "KeyR", key: "R" };
+function modsString(h) { return (h.ctrl ? "⌃" : "") + (h.alt ? "⌥" : "") + (h.shift ? "⇧" : "") + (h.meta ? "⌘" : ""); }
+function hotkeyParts(h = hotkey) { return [...modsString(h)].concat(h.key); }
+function hotkeyString(h = hotkey) { return modsString(h) + h.key; }
+function paintHotkey() {
+  $$(".hk").forEach(el => { el.textContent = hotkeyString(); });
+  $$("[data-hk]").forEach(el => { el.innerHTML = hotkeyParts().map(p => `<span class="kc">${p}</span>`).join(""); });
+  $("#hkField").textContent = hotkeyString();
+}
+function matchesHotkey(e) {
+  return e.code === hotkey.code && e.ctrlKey === hotkey.ctrl && e.altKey === hotkey.alt && e.shiftKey === hotkey.shift && e.metaKey === hotkey.meta;
+}
+
+// Key names as the app shows them (KeyCombo.displayString / keyName).
+const NAMED = { Enter: "↩", NumpadEnter: "⌤", Tab: "⇥", Backspace: "⌫", Delete: "⌦", Escape: "⎋", Home: "↖", End: "↘", PageUp: "⇞", PageDown: "⇟", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" };
+const CODE_NAMES = { Space: "Space", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`" };
+function keyNameFromCode(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^F\d{1,2}$/.test(c)) return c;
+  if (NAMED[c]) return NAMED[c];
+  if (NAMED[e.key]) return NAMED[e.key];
+  if (CODE_NAMES[c]) return CODE_NAMES[c];
+  return e.key.length === 1 ? e.key.toUpperCase() : e.key;
+}
+const MOD_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "OS", "Dead", "Process", "Unidentified"]);
+/** One key press as the app's KeystrokeFormatter turns it into a token. */
+function tokenFor(e) {
+  if (MOD_KEYS.has(e.key)) return null;
+  if (e.metaKey || e.ctrlKey || e.altKey) {
+    return { k: "key", s: (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") + (e.shiftKey ? "⇧" : "") + (e.metaKey ? "⌘" : "") + keyNameFromCode(e) };
+  }
+  if (NAMED[e.key] || /^F\d{1,2}$/.test(e.key)) return { k: "key", s: NAMED[e.key] || e.key };
+  if (e.key.length === 1 || [...e.key].length === 1) return { k: "text", s: e.key };
+  return null;
+}
+
+// ============================================================
+// Language
+// ============================================================
 function detectLanguage() {
   const saved = localStorage.getItem("lang");
   if (saved && T[saved]) return saved;
@@ -395,61 +1370,629 @@ function detectLanguage() {
   }
   return "en";
 }
+let lang = detectLanguage();
+const t = () => T[lang];
 
-function render(lang) {
-  const t = T[lang];
+function render() {
+  const L = t();
   document.documentElement.lang = { ko: "ko", en: "en", ja: "ja", zh: "zh-Hans" }[lang];
-  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t[el.dataset.i18n]; });
-  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t[el.dataset.i18nHtml]; });
-  const releaseMeta = RELEASE ? [t.metaVersion(RELEASE.version), (RELEASE.bytes / 1e6).toFixed(1) + " MB"] : [];
-  document.getElementById("meta").innerHTML =
-    [...releaseMeta, t.metaReq, t.metaArch, t.metaNotarized].map(s => `<span>${s}</span>`).join("");
-  document.getElementById("features").innerHTML = t.features
-    .map(([ico, h, p]) => `<div class="feature"><div class="ico" aria-hidden="true">${ico}</div><h3>${h}</h3><p>${p}</p></div>`).join("");
-  const list = (id, items) => { document.getElementById(id).innerHTML = items.map(i => `<li>${i}</li>`).join(""); };
-  list("installSteps", t.installSteps);
-  list("perms", t.perms);
-  list("privacy", t.privacy);
-  list("reqs", t.reqs);
-  document.getElementById("footVersion").textContent = RELEASE ? t.footVersion(RELEASE.version) : "CokacRecorder";
-  document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  $$("[data-i18n]").forEach(el => { el.textContent = L[el.dataset.i18n]; });
+  $$("[data-i18n-html]").forEach(el => { el.innerHTML = L[el.dataset.i18nHtml]; });
+  $$("[data-i18n-ph]").forEach(el => { el.placeholder = L[el.dataset.i18nPh]; });
+  $$(".langs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+
+  const m = L.meta;
+  const parts = [];
+  if (RELEASE) parts.push(m.ver(RELEASE.version), (RELEASE.bytes / 1e6).toFixed(1) + " MB");
+  parts.push(m.os, m.arch, `<span class="ok">✓</span>${m.notarized}`);
+  $("#meta").innerHTML = parts.map(s => `<span>${s}</span>`).join("");
+
+  $("#oldSteps").innerHTML = L.oldSteps.map(s => `<li>${s}</li>`).join("");
+  $("#oldTot").innerHTML = L.oldTot(L.oldSteps.length);
+  $("#newTot").innerHTML = L.newTot(3);
+  const icons = {
+    check: '<svg viewBox="0 0 20 20"><path d="m4 10.5 4 4L16 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    paste: '<svg viewBox="0 0 20 20"><rect x="4" y="3.5" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5h5v2.5h-5z" fill="currentColor"/></svg>',
+    folder: '<svg viewBox="0 0 20 20"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h6a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5Z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
+  };
+  $("#clipPts").innerHTML = L.clipPts.map(([i, s]) => `<li><span class="ic">${icons[i]}</span><span>${s}</span></li>`).join("");
+  $("#perms").innerHTML = L.perms.map(([n, c, r, d]) => `<div><b>${n}<span class="req ${c}">${r}</span></b>${d}</div>`).join("");
+  $("#reqs").innerHTML = L.reqs.map(s => `<span>${s}</span>`).join("<span>·</span>");
+  $("#footV").textContent = RELEASE ? `CokacRecorder ${RELEASE.version}` : "CokacRecorder";
+
+  // Resolution options keep their selection.
+  const res = $("#oRes"), ri = res.selectedIndex < 0 ? 2 : res.selectedIndex;
+  res.innerHTML = L.res.map(s => `<option>${s}</option>`).join(""); res.selectedIndex = ri;
+
+  paintHotkey();
+  renderClip();
+  stage && stage.paintStatus();
+  playground && playground.update();
 }
 
-const dl = document.getElementById("download");
-dl.href = DMG_FILE;
-dl.setAttribute("download", "CokacRecorder.dmg");
-
-// On <user>.github.io/<repo>/, link back to the repository.
-(function () {
-  const host = location.hostname;
-  const repo = location.pathname.split("/").filter(Boolean)[0];
-  if (host.endsWith(".github.io") && repo) {
-    const a = document.getElementById("repoLink");
-    a.href = `https://github.com/${host.replace(".github.io", "")}/${repo}`;
-    a.hidden = false;
-  }
-})();
-
-document.querySelectorAll(".langs button").forEach(b => b.addEventListener("click", () => {
-  localStorage.setItem("lang", b.dataset.lang);
-  currentLang = b.dataset.lang;
-  render(currentLang);
+$$(".langs button").forEach(b => b.addEventListener("click", () => {
+  lang = b.dataset.lang; localStorage.setItem("lang", lang); render();
 }));
-let currentLang = detectLanguage();
-render(currentLang);
 
+// ============================================================
+// Downloads and release info
+// ============================================================
+$$("a.dl").forEach(a => { a.href = DMG_FILE; a.setAttribute("download", "CokacRecorder.dmg"); });
 fetch("downloads/release.json", { cache: "no-cache" })
   .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
   .then(info => {
     if (typeof info.version !== "string" || typeof info.bytes !== "number" || typeof info.sha256 !== "string") return;
     RELEASE = info;
     // Saved with the version in its name, so downloads of different releases stay apart.
-    dl.setAttribute("download", `CokacRecorder-${info.version}.dmg`);
-    document.getElementById("sha").textContent = info.sha256;
-    document.getElementById("shaRow").hidden = false;
-    render(currentLang);
+    $$("a.dl").forEach(a => a.setAttribute("download", `CokacRecorder-${info.version}.dmg`));
+    $("#shaV").textContent = info.sha256;
+    $("#sha").classList.add("on");
+    render();
   })
   .catch(err => console.warn("Release info not loaded:", err));
+$("#shaCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("#shaV").textContent); $("#shaCopy").textContent = t().copied; setTimeout(() => { $("#shaCopy").textContent = t().copy; }, 1600); } catch {}
+});
+
+// ============================================================
+// Reveal on scroll, nav border, bento spotlight
+// ============================================================
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
+$$(".rv").forEach(el => io.observe(el));
+const loopIO = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("on", e.isIntersecting)), { threshold: 0.4 });
+$$(".lp").forEach(el => loopIO.observe(el));
+addEventListener("scroll", () => $("#nav").classList.toggle("scrolled", scrollY > 8), { passive: true });
+$$(".bx").forEach(b => b.addEventListener("pointermove", e => {
+  const r = b.getBoundingClientRect();
+  b.style.setProperty("--mx", `${e.clientX - r.left}px`); b.style.setProperty("--my", `${e.clientY - r.top}px`);
+}));
+(function wave() {
+  const w = $("#wave"); let h = "";
+  for (let i = 0; i < 42; i++) { const v = 14 + Math.round(Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.17)) * 70); h += `<i style="--h:${v}px;animation-delay:${(i % 7) * -0.15}s"></i>`; }
+  w.innerHTML = h;
+})();
+
+// ============================================================
+// Clipboard demo: a path vs the file
+// ============================================================
+let clipMode = "file";
+function renderClip() {
+  const L = t(), b = $("#cdB");
+  $("#cPath").setAttribute("aria-pressed", String(clipMode === "path"));
+  $("#cFile").setAttribute("aria-pressed", String(clipMode === "file"));
+  const prev = `<div class="bub">${L.chat2}</div>`;
+  b.innerHTML = clipMode === "path"
+    ? `${prev}<div class="bub path">${L.cdPath}</div><div class="bub warn">${L.cdPathNote}</div>`
+    : `${prev}<div class="bub file"><div class="vid"><div class="w"></div><div class="ring"></div><div class="play"></div><span class="tag">0:12</span></div><div class="fn"><b>${fileName(new Date(2026, 11, 15, 14, 3, 21), "A1B2")}</b><span>MP4</span></div></div>`;
+}
+$("#cPath").addEventListener("click", () => { clipMode = "path"; renderClip(); });
+$("#cFile").addEventListener("click", () => { clipMode = "file"; renderClip(); });
+function fileName(d, tag) {
+  const p = n => String(n).padStart(2, "0");
+  return `CokacRecorder_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}_${tag}.mp4`;
+}
+
+// ============================================================
+// Key row: the app's KeystrokeStrip — typed text joins, the oldest go first so the
+// row never grows wider than the screen.
+// ============================================================
+class KeyRow {
+  constructor(el, { maxWidth, place }) { this.el = el; this.tokens = []; this.maxWidth = maxWidth; this.place = place; this.hideAt = 0; }
+  add(tok) {
+    if (!this.el.classList.contains("show")) this.tokens = [];
+    const last = this.tokens[this.tokens.length - 1];
+    if (tok.k === "text" && last && last.k === "text") last.s = (last.s + tok.s).slice(-32);
+    else this.tokens.push({ ...tok, s: tok.s.slice(-32) });
+    if (this.tokens.length > 8) this.tokens.splice(0, this.tokens.length - 8);
+    this.draw(true);
+    this.el.classList.add("show"); this.el.classList.remove("fade");
+    void this.el.offsetWidth; // restart the hold-then-fade
+    this.el.classList.add("fade");
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.el.classList.remove("show", "fade"), 2050);
+  }
+  draw(press) {
+    const caps = toks => `<div class="cap"><div><svg><use href="#i-kbd"/></svg></div></div>` +
+      toks.map(x => `<div class="cap${x.k === "key" ? " key" : ""}"><div>${esc(x.k === "text" ? x.s.replace(/ /g, "␣") : x.s)}</div></div>`).join("");
+    this.el.style.left = "0px";
+    this.el.innerHTML = caps(this.tokens);
+    // Fit: drop the oldest tokens, then the oldest characters of the one left.
+    const max = this.maxWidth();
+    while (this.el.scrollWidth > max && this.tokens.length > 1) { this.tokens.shift(); this.el.innerHTML = caps(this.tokens); }
+    while (this.el.scrollWidth > max && this.tokens.length === 1 && this.tokens[0].s.length > 1) { this.tokens[0].s = this.tokens[0].s.slice(1); this.el.innerHTML = caps(this.tokens); }
+    if (press && this.el.lastElementChild) this.el.lastElementChild.classList.add("press");
+    this.place(this.el);
+  }
+  clear() { this.tokens = []; this.el.classList.remove("show", "fade"); this.el.innerHTML = ""; }
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+// ============================================================
+// The interactive stage
+// ============================================================
+const SW = 1200, SH = 740;
+const COLORS = { 0: "#ffd60a", 2: "#0a84ff", 1: "#30d158" };
+const NS = "http://www.w3.org/2000/svg";
+
+const stage = (() => {
+  const vp = $("#vp"), st = $("#st"), ov = $("#ov"), mbi = $("#mbi"), frame = $("#frame");
+  const statusEl = $("#status"), statusT = $("#statusT"), recBtn = $("#recBtn"), recBtnT = $("#recBtnT");
+  const ghost = $("#ghost"), chord = $("#chord"), note = $("#note"), chatin = $("#chatin"), msgs = $("#msgs"), cmt = $("#cmt");
+  let scale = 1;
+  let phase = "idle";        // idle | prep | rec | fin | copied | pasted
+  let mode = "live";         // live | demo
+  let recStart = 0, tick = null, events = [], lastClip = null;
+  let gesture = null;        // the current mouse gesture (indicator)
+  let cardDrag = null;
+  let inView = false, userTookOver = false, demoRun = 0;
+
+  const keyRow = new KeyRow($("#krow"), {
+    maxWidth: () => SW - 80,
+    place: el => { el.style.left = `${Math.max(0, (SW - el.offsetWidth) / 2)}px`; el.style.top = `${SH - 56 - el.offsetHeight}px`; },
+  });
+
+  function fit() { scale = vp.clientWidth / SW; st.style.transform = `scale(${scale})`; }
+  new ResizeObserver(fit).observe(vp); fit();
+
+  // Clock in the menu bar
+  const clock = $("#clock");
+  const paintClock = () => { clock.textContent = new Date().toLocaleTimeString(lang === "en" ? "en-US" : lang, { hour: "numeric", minute: "2-digit" }); };
+  paintClock(); setInterval(paintClock, 15000);
+
+  function elapsed() { const s = Math.floor((performance.now() - recStart) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  function paintStatus() {
+    const L = t().st;
+    let html;
+    if (mode === "demo" && phase !== "rec") html = L.demo;
+    else html = { idle: isTouchOnly ? L.touch : L.idle, prep: L.prep, rec: L.rec(elapsed()), fin: L.fin, copied: L.copied, pasted: L.pasted }[phase];
+    statusT.innerHTML = html;
+    statusEl.className = "status" + (phase === "rec" ? " rec" : phase === "pasted" || phase === "copied" ? " done" : "");
+    $$(".hk", statusT).forEach(el => { el.textContent = hotkeyString(); });
+    recBtnT.textContent = phase === "rec" ? t().recStop : t().recStart;
+    recBtn.classList.toggle("stop", phase === "rec");
+    $("#recIco").className = phase === "rec" ? "sq" : "ci";
+    $("#mbiT").textContent = elapsed();
+  }
+
+  // ---- Recording lifecycle ----
+  async function start(fromDemo = false) {
+    if (phase === "prep" || phase === "fin" || phase === "rec") return;
+    resetAfterPaste();
+    phase = "prep"; mbi.className = "mbi prep"; paintStatus();
+    showChord();
+    await sleep(450);
+    if (phase !== "prep") return;
+    phase = "rec"; events = []; recStart = performance.now();
+    mbi.className = "mbi rec"; frame.classList.add("rec");
+    $("#mbiT").classList.toggle("on", playground ? playground.showTime() : false);
+    flash();
+    tick = setInterval(paintStatus, 250); paintStatus();
+  }
+  async function stop() {
+    if (phase !== "rec") return;
+    clearInterval(tick); showChord();
+    const duration = performance.now() - recStart;
+    phase = "fin"; mbi.className = "mbi fin"; frame.classList.remove("rec"); paintStatus();
+    endGesture(true); keyRow.clear();
+    await sleep(900);
+    if (phase !== "fin") return;
+    const name = fileName(new Date(), Math.random().toString(16).slice(2, 6).toUpperCase());
+    lastClip = { events: events.slice(), duration: Math.max(duration, 1500), name };
+    phase = "copied"; mbi.className = "mbi done"; paintStatus();
+    $("#noteF").textContent = name; note.classList.add("show");
+    chatin.classList.add("ready");
+    setTimeout(() => note.classList.remove("show"), 3800);
+    setTimeout(() => { if (mbi.classList.contains("done")) mbi.className = "mbi"; }, 2200);
+  }
+  function toggle() { phase === "rec" ? stop() : start(); }
+  function paste() {
+    if (phase !== "copied" || !lastClip) return;
+    chatin.classList.remove("ready");
+    const m = document.createElement("div");
+    m.className = "msg me att";
+    const secs = Math.round(lastClip.duration / 1000);
+    m.innerHTML = `<canvas width="472" height="296"></canvas><div class="fn"><b>${lastClip.name}</b><span>0:${String(secs).padStart(2, "0")}</span></div>`;
+    msgs.appendChild(m);
+    while (msgs.children.length > 3) msgs.firstElementChild.remove();
+    replay(m.querySelector("canvas"), lastClip);
+    phase = "pasted"; paintStatus();
+  }
+  function resetAfterPaste() {
+    note.classList.remove("show"); chatin.classList.remove("ready");
+  }
+  function showChord() {
+    chord.innerHTML = hotkeyParts().map(p => `<span class="kc">${p}</span>`).join("");
+    chord.classList.add("show"); clearTimeout(showChord.t); showChord.t = setTimeout(() => chord.classList.remove("show"), 700);
+  }
+  function flash() { const f = $("#flash"); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); }
+
+  // ---- Indicators (drawn only while recording, as in the app) ----
+  function svg(tag, attrs, parent) { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); parent && parent.appendChild(el); return el; }
+  function beginGesture(x, y, button, clicks) {
+    if (phase !== "rec" || !(playground ? playground.showClicks() : true)) return;
+    endGesture(false);
+    const color = COLORS[button] || COLORS[0];
+    const g = svg("g", {}, ov);
+    const trail = svg("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    const lines = [["#000", 10], ["#fff", 7], [color, 3.5]].map(([c, w]) => svg("polyline", { points: `${x},${y}`, stroke: c, "stroke-width": w }, trail));
+    const press = svg("g", { transform: `translate(${x} ${y})` }, g);
+    svg("circle", { r: 18, fill: color, "fill-opacity": 0.35 }, press);
+    [["#000", 8], ["#fff", 5], [color, 2.5]].forEach(([c, w]) => svg("circle", { r: 18, fill: "none", stroke: c, "stroke-width": w }, press));
+    // ripple
+    const rip = svg("g", { transform: `translate(${x} ${y})` }, ov);
+    [["#000", 5], ["#fff", 3], [color, 1.5]].forEach(([c, w]) => svg("circle", { r: 18, fill: "none", stroke: c, "stroke-width": w }, rip));
+    rip.animate([{ transform: `translate(${x}px, ${y}px) scale(1)`, opacity: 1 }, { transform: `translate(${x}px, ${y}px) scale(2.6)`, opacity: 0 }], { duration: 500, easing: "ease-out" }).onfinish = () => rip.remove();
+    rip.style.transform = `translate(${x}px, ${y}px)`; rip.removeAttribute("transform");
+    const title = button === 2 ? "Right Click" : "Click";
+    const named = clicks === 2 ? "Double " + title : clicks >= 3 ? "Triple " + title : title;
+    const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.innerHTML = `<span style="border-color:${color}">${named}</span>`;
+    st.appendChild(lbl);
+    gesture = { g, lines, press, lbl, pts: [[x, y]], dragged: false };
+    placeLabel(x, y);
+    events.push({ t: performance.now() - recStart, type: "down", x, y, color, label: named });
+  }
+  function placeLabel(x, y) {
+    const l = gesture.lbl, w = l.offsetWidth, h = l.offsetHeight, off = 26;
+    let lx = x + off, ly = y - off - h;
+    if (lx + w > SW) lx = x - off - w;
+    if (ly < 0) ly = y + off;
+    l.style.left = `${lx}px`; l.style.top = `${ly}px`;
+  }
+  function moveGesture(x, y) {
+    if (!gesture) return;
+    gesture.pts.push([x, y]);
+    const pts = gesture.pts.map(p => p.join(",")).join(" ");
+    gesture.lines.forEach(l => l.setAttribute("points", pts));
+    gesture.press.setAttribute("transform", `translate(${x} ${y})`);
+    if (!gesture.dragged) { gesture.dragged = true; gesture.lbl.firstChild.textContent = "Drag"; }
+    placeLabel(x, y);
+    events.push({ t: performance.now() - recStart, type: "move", x, y });
+  }
+  function endGesture(animate = true) {
+    if (!gesture) return;
+    const g = gesture; gesture = null;
+    if (g.dragged) g.lbl.firstChild.textContent = "Drop";
+    const last = g.pts[g.pts.length - 1];
+    events.push({ t: phase === "rec" ? performance.now() - recStart : 0, type: "up", x: last[0], y: last[1], drop: g.dragged });
+    if (!animate) { g.g.remove(); g.lbl.remove(); return; }
+    g.g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: "forwards" }).onfinish = () => g.g.remove();
+    g.lbl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, fill: "forwards" }).onfinish = () => g.lbl.remove();
+  }
+  function key(tok) {
+    if (phase !== "rec" || !tok) return;
+    if (playground && !playground.showKeys()) return;
+    keyRow.add(tok);
+    events.push({ t: performance.now() - recStart, type: "key", tok: { ...tok } });
+  }
+
+  // ---- Cards: real drag and drop on the board ----
+  const cols = $$(".col", st);
+  function colAt(x) {
+    return cols.find(c => { const r = c.getBoundingClientRect(); const lx = (x * scale) + vp.getBoundingClientRect().left; return lx >= r.left && lx <= r.right; }) || null;
+  }
+  function pickCard(card, x, y) {
+    const r = card.getBoundingClientRect(), sr = st.getBoundingClientRect();
+    const cx = (r.left - sr.left) / scale, cy = (r.top - sr.top) / scale;
+    const ph = document.createElement("div"); ph.className = "card ph"; ph.style.height = `${r.height / scale}px`;
+    card.after(ph);
+    card.classList.add("lift"); st.appendChild(card);
+    card.style.left = `${cx}px`; card.style.top = `${cy}px`;
+    cardDrag = { card, ph, dx: x - cx, dy: y - cy };
+  }
+  function moveCard(x, y) {
+    if (!cardDrag) return;
+    cardDrag.card.style.left = `${x - cardDrag.dx}px`; cardDrag.card.style.top = `${y - cardDrag.dy}px`;
+    const c = colAt(x);
+    cols.forEach(k => k.classList.toggle("hot", k === c));
+    if (c && cardDrag.ph.parentNode !== c) c.appendChild(cardDrag.ph);
+  }
+  function dropCard() {
+    if (!cardDrag) return;
+    const { card, ph } = cardDrag; cardDrag = null;
+    card.classList.remove("lift"); card.style.left = card.style.top = "";
+    ph.replaceWith(card); cols.forEach(k => k.classList.remove("hot"));
+    cols.forEach(c => { c.querySelector("h4 span:last-child").textContent = c.querySelectorAll(".card").length; });
+  }
+
+  // ---- Pointer input (live) ----
+  const local = e => { const r = vp.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
+  let ptrDown = false;
+  vp.addEventListener("contextmenu", e => e.preventDefault());
+  vp.addEventListener("pointerdown", e => {
+    takeOver();
+    const [x, y] = local(e);
+    ptrDown = true; vp.setPointerCapture(e.pointerId);
+    const card = e.target.closest(".card");
+    if (card && e.button === 0) { pickCard(card, x, y); e.preventDefault(); }
+    if (e.target === cmt) setTimeout(() => cmt.focus(), 0);
+    else if (!e.target.closest("button")) e.preventDefault();
+    beginGesture(x, y, e.button, e.detail || 1);
+  });
+  vp.addEventListener("pointermove", e => {
+    if (!ptrDown) return;
+    const [x, y] = local(e);
+    moveCard(x, y);
+    if (gesture) { const p = gesture.pts[gesture.pts.length - 1]; if (Math.hypot(p[0] - x, p[1] - y) > 2) moveGesture(x, y); }
+  });
+  const up = () => { if (!ptrDown) return; ptrDown = false; dropCard(); endGesture(true); };
+  vp.addEventListener("pointerup", up); vp.addEventListener("pointercancel", up);
+  $("#pasteBtn").addEventListener("click", e => { e.stopPropagation(); takeOver(); paste(); });
+  recBtn.addEventListener("click", () => { takeOver(); toggle(); });
+  $("#demoBtn").addEventListener("click", () => { userTookOver = false; runDemo(); });
+
+  // ---- Keyboard (live) ----
+  addEventListener("keydown", e => {
+    if (playground && playground.listening) return;
+    if (matchesHotkey(e)) { e.preventDefault(); if (e.repeat) return; takeOver(); toggle(); return; }
+    if (phase === "copied" && (e.metaKey || e.ctrlKey) && e.code === "KeyV" && inView) { e.preventDefault(); takeOver(); paste(); return; }
+    if (phase !== "rec" || mode === "demo" || !inView || e.repeat && MOD_KEYS.has(e.key)) return;
+    const tok = tokenFor(e);
+    if (!tok) return;
+    // Keep keys out of the page (scrolling, tabbing) unless typing in the comment box.
+    if (document.activeElement !== cmt && !(e.metaKey || e.ctrlKey)) e.preventDefault();
+    if (tok.s === "↩" && document.activeElement === cmt) { postComment(); }
+    key(tok);
+  });
+  // Virtual keyboards send no usable keydown: take typed text from the field.
+  cmt.addEventListener("input", e => { if (e.inputType === "insertText" && e.data && lastKeyUnidentified) key({ k: "text", s: e.data }); });
+  let lastKeyUnidentified = false;
+  cmt.addEventListener("keydown", e => { lastKeyUnidentified = e.key === "Unidentified" || e.keyCode === 229; });
+  function postComment() { cmt.value = ""; }
+  $("#board .compose button").addEventListener("click", () => { cmt.value = ""; });
+
+  function takeOver() {
+    if (mode === "demo") { userTookOver = true; stopDemo(); }
+  }
+
+  // ---- Demo: the same calls, driven by a ghost pointer ----
+  let gx = 980, gy = 560;
+  function ghostTo(x, y, ms, onStep) {
+    const run = demoRun, x0 = gx, y0 = gy, t0 = performance.now();
+    return new Promise((res, rej) => {
+      const f = now => {
+        if (run !== demoRun) return rej("cancel");
+        const k = Math.min(1, (now - t0) / ms), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        gx = x0 + (x - x0) * e; gy = y0 + (y - y0) * e;
+        ghost.style.transform = `translate(${gx - 2}px, ${gy - 2}px)`;
+        onStep && onStep(gx, gy);
+        k < 1 ? requestAnimationFrame(f) : res();
+      };
+      requestAnimationFrame(f);
+    });
+  }
+  const wait = async ms => { const run = demoRun; await sleep(ms); if (run !== demoRun) throw "cancel"; };
+  function center(el) { const r = el.getBoundingClientRect(), s = st.getBoundingClientRect(); return [(r.left - s.left + r.width / 2) / scale, (r.top - s.top + r.height / 2) / scale]; }
+  function resetBoard() {
+    const a = $("#cardA"), first = $(".col[data-col='0'] h4", st);
+    first.after(a);
+    cols.forEach(c => { c.querySelector("h4 span:last-child").textContent = c.querySelectorAll(".card").length; });
+    cmt.value = "";
+    $$(".msg.att", msgs).forEach(m => m.remove());
+  }
+  async function runDemo() {
+    stopDemo(true);
+    if (phase === "rec") { clearInterval(tick); frame.classList.remove("rec"); endGesture(false); keyRow.clear(); }
+    phase = "idle"; mbi.className = "mbi"; resetAfterPaste(); resetBoard();
+    mode = "demo"; const run = ++demoRun; paintStatus();
+    ghost.classList.add("on");
+    try {
+      gx = 980; gy = 600; ghost.style.transform = `translate(${gx}px, ${gy}px)`;
+      await wait(700);
+      start(true); await wait(900);
+      // Drag the bug card to "In progress"
+      const [ax, ay] = center($("#cardA"));
+      await ghostTo(ax, ay, 900);
+      pickCard($("#cardA"), gx, gy); beginGesture(gx, gy, 0, 1);
+      await wait(120);
+      const [tx] = center($(".col[data-col='1']", st));
+      await ghostTo(tx, 250, 1100, (x, y) => { moveCard(x, y); moveGesture(x, y); });
+      dropCard(); endGesture(true);
+      await wait(500);
+      // Right click a card
+      const [dx, dy] = center($(".col[data-col='2'] .card", st));
+      await ghostTo(dx, dy, 700);
+      beginGesture(gx, gy, 2, 1); await wait(140); endGesture(true);
+      await wait(600);
+      // Type a comment
+      const [ix, iy] = center(cmt);
+      await ghostTo(ix - 120, iy, 800);
+      beginGesture(gx, gy, 0, 1); await wait(100); endGesture(true);
+      const text = { en: "Fixed in 0.3", ko: "0.3에서 고침", ja: "0.3で修正", zh: "已在 0.3 修复" }[lang];
+      for (const ch of text) { cmt.value += ch; key({ k: "text", s: ch }); await wait(85); }
+      await wait(250); key({ k: "key", s: "⌘↩" }); await wait(250); cmt.value = "";
+      await wait(700); key({ k: "key", s: "⇧⌘4" }); await wait(1300);
+      // Stop
+      await stop(); await wait(1500);
+      // Paste into the chat
+      const [px, py] = center(chatin);
+      await ghostTo(px, py, 900);
+      beginGesture(gx, gy, 0, 1); endGesture(true);
+      await wait(400);
+      showChordKeys(["⌘", "V"]); await wait(350);
+      paste();
+      await wait(5200);
+      if (run === demoRun) { mode = "live"; ghost.classList.remove("on"); paintStatus(); }
+    } catch (e) { if (e !== "cancel") console.error(e); }
+  }
+  function showChordKeys(keys) { chord.innerHTML = keys.map(p => `<span class="kc">${p}</span>`).join(""); chord.classList.add("show"); clearTimeout(showChord.t); showChord.t = setTimeout(() => chord.classList.remove("show"), 600); }
+  function stopDemo(silent) {
+    demoRun++;
+    ghost.classList.remove("on");
+    if (mode !== "demo") return;
+    mode = "live";
+    if (cardDrag) dropCard();
+    if (phase === "rec" || phase === "prep") { clearInterval(tick); frame.classList.remove("rec"); endGesture(false); keyRow.clear(); }
+    phase = "idle"; mbi.className = "mbi";
+    if (!silent) { resetAfterPaste(); paintStatus(); }
+  }
+
+  // Play the demo once when the stage first comes into view.
+  let demoShown = false;
+  new IntersectionObserver(es => es.forEach(e => {
+    inView = e.isIntersecting;
+    if (inView && !demoShown && !userTookOver && !reduceMotion) { demoShown = true; setTimeout(() => { if (!userTookOver) runDemo(); }, 600); }
+  }), { threshold: 0.45 }).observe(vp);
+
+  // ---- The pasted MP4 replays what was recorded ----
+  function replay(cv, clip) {
+    const c = cv.getContext("2d"), W = cv.width, H = cv.height, k = W / SW;
+    const evs = clip.events, dur = clip.duration + 600;
+    const t0 = performance.now();
+    function bg() {
+      const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#1a1430"); g.addColorStop(1, "#0b0d18"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      const rr = (x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x * k, y * k, w * k, h * k, r * k); c.fill(); };
+      rr(0, 0, SW, 30, 0, "rgba(255,255,255,.06)");
+      rr(48, 66, 760, 600, 12, "rgba(40,40,48,.95)"); rr(832, 66, 330, 600, 12, "rgba(40,40,48,.8)");
+      for (let i = 0; i < 3; i++) rr(66 + i * 247, 122, 233, 460, 10, "rgba(255,255,255,.04)");
+      rr(66, 618, 610, 40, 10, "rgba(0,0,0,.3)");
+    }
+    function frameAt(tm) {
+      bg();
+      let pos = null, down = null, trail = [], label = null, labelT = -1e9, toks = [], keyT = -1e9;
+      for (const e of evs) {
+        if (e.t > tm) break;
+        if (e.type === "down") { down = e; trail = [[e.x, e.y]]; label = e.label; labelT = e.t; pos = [e.x, e.y]; }
+        if (e.type === "move") { trail.push([e.x, e.y]); pos = [e.x, e.y]; label = "Drag"; labelT = e.t; }
+        if (e.type === "up") { if (e.drop) { label = "Drop"; } labelT = e.t; down && (down.upT = e.t); }
+        if (e.type === "key") {
+          if (tm - keyT > 2000) toks = [];
+          const l = toks[toks.length - 1];
+          if (e.tok.k === "text" && l && l.k === "text") l.s = (l.s + e.tok.s).slice(-32); else toks.push({ ...e.tok });
+          if (toks.length > 8) toks.shift();
+          keyT = e.t;
+        }
+      }
+      if (down) {
+        const fade = down.upT != null && down.upT <= tm ? Math.max(0, 1 - (tm - down.upT) / 350) : 1;
+        c.globalAlpha = fade; c.lineCap = c.lineJoin = "round";
+        if (trail.length > 1) [["#000", 10], ["#fff", 7], [down.color, 3.5]].forEach(([col, w]) => { c.strokeStyle = col; c.lineWidth = w * k; c.beginPath(); trail.forEach(([x, y], i) => i ? c.lineTo(x * k, y * k) : c.moveTo(x * k, y * k)); c.stroke(); });
+        const [px, py] = trail[trail.length - 1];
+        c.fillStyle = down.color; c.globalAlpha = fade * .35; c.beginPath(); c.arc(px * k, py * k, 18 * k, 0, 7); c.fill(); c.globalAlpha = fade;
+        [["#000", 8], ["#fff", 5], [down.color, 2.5]].forEach(([col, w]) => { c.strokeStyle = col; c.lineWidth = w * k; c.beginPath(); c.arc(px * k, py * k, 18 * k, 0, 7); c.stroke(); });
+        const la = down.upT != null && down.upT <= tm ? Math.max(0, 1 - (tm - down.upT) / 800) : 1;
+        if (label && la > 0) {
+          c.globalAlpha = la; c.font = `700 ${15 * k * 1.6}px -apple-system, sans-serif`;
+          const tw = c.measureText(label).width, lx = px * k + 26 * k, ly = py * k - 26 * k - 26 * k * 1.4;
+          c.fillStyle = "#fff"; c.beginPath(); c.roundRect(lx - 2, ly - 2, tw + 16 * k * 1.6 + 4, 30 * k * 1.6 + 4, 8); c.fill();
+          c.fillStyle = "rgba(0,0,0,.9)"; c.beginPath(); c.roundRect(lx, ly, tw + 16 * k * 1.6, 30 * k * 1.6, 6); c.fill();
+          c.fillStyle = "#fff"; c.textBaseline = "middle"; c.fillText(label, lx + 8 * k * 1.6, ly + 15 * k * 1.6);
+        }
+        c.globalAlpha = 1;
+      }
+      if (toks.length && tm - keyT < 2000) {
+        c.globalAlpha = Math.min(1, Math.max(0, 1 - (tm - keyT - 1500) / 500));
+        const fs = 22 * k * 1.6; c.font = `700 ${fs}px ui-monospace, Menlo, monospace`;
+        const capW = x => c.measureText(x.k === "text" ? x.s.replace(/ /g, "␣") : x.s).width + 24 * k * 1.6;
+        const sum = () => toks.reduce((a, x) => a + capW(x) + 8 * k, 0) - 8 * k;
+        // As in the app: never wider than the screen, the oldest go first.
+        toks = toks.map(x => ({ ...x }));
+        while (sum() > W - 16 && toks.length > 1) toks.shift();
+        while (sum() > W - 16 && toks[0].s.length > 1) toks[0].s = toks[0].s.slice(1);
+        const ws = toks.map(capW), total = sum(); let x = Math.max(4, (W - total) / 2); const y = H - 56 * k - fs * 1.9;
+        toks.forEach((tk, i) => {
+          c.fillStyle = "#fff"; c.beginPath(); c.roundRect(x - 2, y - 2, ws[i] + 4, fs * 1.9 + 4, 8); c.fill();
+          c.fillStyle = "rgba(0,0,0,.9)"; c.beginPath(); c.roundRect(x, y, ws[i], fs * 1.9, 6); c.fill();
+          if (tk.k === "key") { c.strokeStyle = "#ff9f0a"; c.lineWidth = 2; c.stroke(); }
+          c.fillStyle = "#fff"; c.textBaseline = "middle"; c.fillText(tk.k === "text" ? tk.s.replace(/ /g, "␣") : tk.s, x + 12 * k * 1.6, y + fs * .95);
+          x += ws[i] + 8 * k;
+        });
+        c.globalAlpha = 1;
+      }
+      // progress bar
+      c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(0, H - 4, W, 4);
+      c.fillStyle = "#fff"; c.fillRect(0, H - 4, W * Math.min(1, tm / clip.duration), 4);
+    }
+    (function loop(now) {
+      if (!cv.isConnected) return;
+      frameAt((now - t0) % dur);
+      requestAnimationFrame(loop);
+    })(t0);
+  }
+
+  return { paintStatus, runDemo, stop: () => stopDemo(), get phase() { return phase; } };
+})();
+
+// ============================================================
+// Settings playground
+// ============================================================
+const playground = (() => {
+  const pv = $("#pv"), row = $("#pvRow"), guide = $("#pvGuide");
+  const H = $("#oH"), V = $("#oV"), S = $("#oSize");
+  const DISPLAY_W = 1512; // a 14" MacBook Pro in points: the preview's scale
+  const FREE = [100, 300, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].map(x => x * 1e6);
+  const free = $("#oFree");
+  free.innerHTML = FREE.map(b => `<option value="${b}">${bytes(b)}</option>`).join("");
+  free.value = String(300e6);
+  let codec = "H.264", fps = "30";
+  const api = { listening: false };
+
+  function bytes(b) { return b >= 1e9 ? `${+(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`; }
+
+  // A few keys, cycling, so the position and size can be judged.
+  const demoToks = [{ k: "text", s: "hello" }, { k: "key", s: "⌘S" }, { k: "key", s: "⇧⌘4" }, { k: "text", s: "ok" }, { k: "key", s: "↩" }];
+  let shown = 3;
+  function drawRow() {
+    const s = pv.clientWidth / DISPLAY_W, fs = +S.value, k = fs / 22;
+    const toks = demoToks.slice(0, shown);
+    row.style.gap = `${8 * k * s}px`;
+    const cap = (inner, key) => `<div class="cap${key ? " key" : ""}" style="padding:${Math.max(1, 2 * k) * s}px;border-radius:${10 * k * s}px"><div style="font-size:${fs * s}px;padding:${6 * k * s}px ${12 * k * s}px;border-radius:${8 * k * s}px;min-height:0;${key ? `box-shadow:0 0 0 ${Math.max(1, 2 * k) * s}px var(--orange) inset` : ""}">${inner}</div></div>`;
+    row.innerHTML = cap(`<svg style="width:${fs * 1.3 * s}px;height:${fs * s * 1.2}px"><use href="#i-kbd"/></svg>`) + toks.map(x => cap(esc(x.s), x.k === "key")).join("");
+    // KeystrokePosition.rowOrigin: margins 40 at the sides, 72 at the bottom, none at the top.
+    const W = pv.clientWidth, Ht = pv.clientHeight, rw = row.offsetWidth, rh = row.offsetHeight;
+    const left = 40 * s, right = W - 40 * s - rw, bottom = 72 * s, top = 0;
+    const x = Math.max(0, left + (right - left) * (H.value / 20));
+    const yFromBottom = bottom + Math.max(0, (Ht - top - rh) - bottom) * (V.value / 20);
+    row.style.left = `${x}px`; row.style.top = `${Ht - yFromBottom - rh}px`;
+    guide.style.left = `${left}px`; guide.style.width = `${W - 80 * s}px`; guide.style.top = `0px`; guide.style.height = `${Ht - bottom}px`;
+    $("#vH").textContent = `${H.value}/20`; $("#vV").textContent = `${V.value}/20`; $("#vSize").textContent = `${S.value} pt`;
+  }
+  setInterval(() => { if (!reduceMotion) { shown = shown >= demoToks.length ? 1 : shown + 1; drawRow(); } }, 900);
+  new ResizeObserver(drawRow).observe(pv);
+  let adjT;
+  [H, V, S].forEach(i => i.addEventListener("input", () => { pv.classList.add("adjusting"); clearTimeout(adjT); adjT = setTimeout(() => pv.classList.remove("adjusting"), 900); drawRow(); }));
+
+  function update() {
+    const L = t();
+    $("#pvClick").classList.toggle("off", !$("#oClicks").checked);
+    row.classList.toggle("off", !$("#oKeys").checked);
+    $("#pvT").classList.toggle("on", $("#oTime").checked);
+    $("#mbiT").classList.toggle("on", $("#oTime").checked);
+    const res = $("#oRes").selectedOptions[0]?.textContent || "";
+    $("#pvCap").innerHTML =
+      `<span class="chip"><b>${esc(res)}</b></span><span class="chip"><b>${fps}</b> fps</span><span class="chip"><b>${codec}</b></span>` +
+      `<span class="chip${$("#oSys").checked ? "" : " off"}"><span class="bars"><i></i><i></i><i></i><i></i></span>${L.chipSys}</span>` +
+      `<span class="chip${$("#oMic").checked ? "" : " off"}"><span class="bars"><i></i><i></i><i></i><i></i></span>${L.chipMic}</span>`;
+    // CoordinatorTiming.startHeadroomBytes: starting needs 1.2 GB more than the limit.
+    const lim = +free.value, start = lim + 1.2e9, at = Math.log10(lim / 1e8) / 3 * 100;
+    $("#disk").innerHTML = `${L.disk(bytes(lim), bytes(start))}<div class="bar"><i style="width:${Math.max(2, at)}%"></i><u style="left:calc(${at}% - ${at / 100 * 2}px)"></u></div><div class="ends"><span>100 MB</span><span>100 GB</span></div>`;
+    drawRow();
+  }
+  ["oClicks", "oKeys", "oTime", "oSys", "oMic", "oRes", "oFree"].forEach(id => $("#" + id).addEventListener("change", update));
+  $$("#oCodec button").forEach(b => b.addEventListener("click", () => { codec = b.dataset.v; $$("#oCodec button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); update(); }));
+  $$("#oFps button").forEach(b => b.addEventListener("click", () => { fps = b.dataset.v; $$("#oFps button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); update(); }));
+
+  // Shortcut recorder
+  const field = $("#hkField");
+  field.addEventListener("click", () => { api.listening = true; field.classList.add("listen"); field.textContent = t().hkListen; });
+  field.addEventListener("blur", () => { api.listening = false; field.classList.remove("listen"); paintHotkey(); });
+  addEventListener("keydown", e => {
+    if (!api.listening) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Escape") { field.blur(); return; }
+    if (MOD_KEYS.has(e.key)) return;
+    if (!(e.metaKey || e.ctrlKey || e.altKey)) return;
+    Object.assign(hotkey, { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey, code: e.code, key: keyNameFromCode(e) });
+    field.blur(); paintHotkey(); stage.paintStatus();
+  }, true);
+
+  api.update = update;
+  api.showClicks = () => $("#oClicks").checked;
+  api.showKeys = () => $("#oKeys").checked;
+  api.showTime = () => $("#oTime").checked;
+  return api;
+})();
+
+render();
 </script>
 </body>
 </html>
