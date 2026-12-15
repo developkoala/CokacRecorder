@@ -501,7 +501,8 @@ final class KeystrokeTests: XCTestCase {
         }
         XCTAssertEqual(try decoded(2_000_000_000), 2_000_000_000)
         XCTAssertEqual(try decoded(1), 100_000_000, "below the smallest choice")
-        XCTAssertEqual(try decoded(999_000_000_000), 10_000_000_000, "above the largest")
+        XCTAssertEqual(try decoded(30_000_000_000), 20_000_000_000, "between large choices: the one below")
+        XCTAssertEqual(try decoded(999_000_000_000), 100_000_000_000, "above the largest")
         XCTAssertEqual(try decoded(700_000_000), 500_000_000, "between choices: the one below")
     }
 
@@ -538,18 +539,45 @@ final class KeystrokeTests: XCTestCase {
         let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let row = CGSize(width: 200, height: 40)
         func origin(_ h: Int, _ v: Int, _ size: CGSize = row) -> CGPoint {
-            KeystrokePosition(horizontal: h, vertical: v).rowOrigin(rowSize: size, in: screen, topInset: 30)
+            KeystrokePosition(horizontal: h, vertical: v).rowOrigin(rowSize: size, in: screen)
         }
-        // Room: x from 40 to 760 (36 per step), y from 72 to 706 (31.7 per step).
+        // Room: x from 40 to 760 (36 per step), y from 72 to 760 (34.4 per step).
         XCTAssertEqual(origin(10, 0), CGPoint(x: 400, y: 72), "bottom centre: the old place")
         XCTAssertEqual(origin(0, 0), CGPoint(x: 40, y: 72))
         XCTAssertEqual(origin(20, 0), CGPoint(x: 760, y: 72))
-        XCTAssertEqual(origin(0, 20), CGPoint(x: 40, y: 800 - 30 - 24 - 40), "top: below the menu bar")
+        XCTAssertEqual(origin(0, 20), CGPoint(x: 40, y: 800 - 40), "top: the very top of the display")
         XCTAssertEqual(origin(1, 0).x, 76, accuracy: 0.001, "one step")
-        XCTAssertEqual(origin(10, 10).y, 389, accuracy: 0.001, "halfway up")
+        XCTAssertEqual(origin(10, 10).y, 416, accuracy: 0.001, "halfway up")
         XCTAssertEqual(origin(25, -1), origin(20, 0), "out of range steps are clamped")
         XCTAssertEqual(origin(20, 0, CGSize(width: 1200, height: 40)).x, 0, "too wide: starts at the left edge")
         XCTAssertEqual(origin(10, 20, CGSize(width: 200, height: 900)).y, 72, "too tall: stays at the bottom")
+    }
+
+    func testKeystrokeStripFitsTheWidthDroppingTheOldest() {
+        // Each character 10 wide, 5 between caps.
+        func width(_ tokens: [KeystrokeToken]) -> CGFloat {
+            tokens.reduce(CGFloat(0)) { sum, token in
+                switch token {
+                case .text(let s), .key(let s): return sum + CGFloat(s.count) * 10 + 5
+                }
+            }
+        }
+        var strip = KeystrokeStrip()
+        strip.add(.key("⌘C")); strip.add(.text("hello")); strip.add(.key("↩"))
+        strip.fit(maxWidth: 200, width: width)
+        XCTAssertEqual(strip.tokens, [.key("⌘C"), .text("hello"), .key("↩")], "fits: nothing dropped")
+        strip.fit(maxWidth: 70, width: width)
+        XCTAssertEqual(strip.tokens, [.text("hello"), .key("↩")], "the oldest goes first")
+        strip.fit(maxWidth: 30, width: width)
+        XCTAssertEqual(strip.tokens, [.key("↩")])
+
+        var long = KeystrokeStrip()
+        long.add(.text("abcdefghij"))
+        long.fit(maxWidth: 45, width: width)
+        XCTAssertEqual(long.tokens, [.text("ghij")], "one run too wide: its oldest characters go")
+        long.fit(maxWidth: 0, width: width)
+        XCTAssertEqual(long.tokens, [], "no room at all: nothing shown")
+        XCTAssertLessThanOrEqual(width(long.tokens), 0)
     }
 
     func testKeystrokesOnByDefaultAndOldOffIsNotCarriedOver() throws {

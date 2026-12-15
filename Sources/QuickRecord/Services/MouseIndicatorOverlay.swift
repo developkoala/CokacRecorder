@@ -78,8 +78,6 @@ final class MouseIndicatorOverlay {
         view.setScale(screen.backingScaleFactor)
         view.keyPosition = settings.settings.keystrokePosition
         view.keyFontSize = CGFloat(settings.settings.keystrokeFontSize)
-        // The menu bar's height on this display, so a row at the top stays below it.
-        view.keyTopInset = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
         window.contentView = view
         window.orderFrontRegardless()
         Self.overlayWindowNumbers.insert(window.windowNumber)
@@ -234,7 +232,6 @@ private final class IndicatorView: NSView {
     var keyFontSize: CGFloat = 22
     private var keyFont: NSFont { NSFont.monospacedSystemFont(ofSize: keyFontSize, weight: .bold) }
     var keyPosition: KeystrokePosition = .bottomCenter
-    var keyTopInset: CGFloat = 0
     /// How long the row stays after the last key before it fades (seconds): a display
     /// duration so the keys can be read in the video, not part of any decision.
     private static let keyHold: CFTimeInterval = 1.5
@@ -354,15 +351,16 @@ private final class IndicatorView: NSView {
             lastCap = cap
         }
 
-        place(keyboardCap(lineHeight: lineHeight, k: k))
+        let iconCap = keyboardCap(lineHeight: lineHeight, k: k)
+        // Never wider than the display between the side margins: older keys give way.
+        let room = bounds.width - KeystrokePosition.sideMargin * 2
+        strip.fit(maxWidth: room) { tokens in
+            tokens.reduce(iconCap.frame.width) { $0 + gap + capWidth(contentWidth: titleWidth($1, font: font), k: k) }
+        }
+        place(iconCap)
         for token in strip.tokens {
-            let title: String
-            switch token {
-            case .text(let typed): title = typed.replacingOccurrences(of: " ", with: "␣")
-            case .key(let name): title = name
-            }
-            let text = NSAttributedString(string: title, attributes: [.font: font])
-            let textSize = NSSize(width: ceil(text.size().width), height: lineHeight)
+            let title = Self.title(of: token)
+            let textSize = NSSize(width: titleWidth(token, font: font), height: lineHeight)
             let label = CATextLayer()
             label.string = title
             label.font = font
@@ -375,14 +373,33 @@ private final class IndicatorView: NSView {
         }
         let width = max(0, x - gap)
         keyRow.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        keyRow.position = keyPosition.rowOrigin(rowSize: keyRow.bounds.size, in: bounds, topInset: keyTopInset)
+        keyRow.position = keyPosition.rowOrigin(rowSize: keyRow.bounds.size, in: bounds)
         if let lastCap { press(lastCap) }
+    }
+
+    private static func title(of token: KeystrokeToken) -> String {
+        switch token {
+        case .text(let typed): return typed.replacingOccurrences(of: " ", with: "␣")
+        case .key(let name): return name
+        }
+    }
+
+    private func titleWidth(_ token: KeystrokeToken, font: NSFont) -> CGFloat {
+        ceil(NSAttributedString(string: Self.title(of: token), attributes: [.font: font]).size().width)
+    }
+
+    private static func capOutline(k: CGFloat) -> CGFloat { max(1, 2 * k) }
+    private static func capPadding(k: CGFloat) -> NSSize { NSSize(width: 12 * k, height: 6 * k) }
+
+    /// The width `makeCap` gives a cap around content this wide.
+    private func capWidth(contentWidth: CGFloat, k: CGFloat) -> CGFloat {
+        contentWidth + Self.capPadding(k: k).width * 2 + Self.capOutline(k: k) * 2
     }
 
     /// A cap holding `content`: white outline, black pill, an orange border for keys.
     private func makeCap(around content: CALayer, contentSize: NSSize, bordered: Bool, k: CGFloat) -> CALayer {
-        let outline: CGFloat = max(1, 2 * k)
-        let padding = NSSize(width: 12 * k, height: 6 * k)
+        let outline = Self.capOutline(k: k)
+        let padding = Self.capPadding(k: k)
         let pill = NSSize(width: contentSize.width + padding.width * 2, height: contentSize.height + padding.height * 2)
         let cap = CALayer()
         cap.frame = CGRect(x: 0, y: 0, width: pill.width + outline * 2, height: pill.height + outline * 2)

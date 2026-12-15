@@ -63,9 +63,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let gigabyte: Int64 = 1_000_000_000
     /// Point sizes the key display offers; 22 was the size before it could be changed.
     public static let keystrokeFontSizes = 12...48
-    /// Choices for the free-space limit, in bytes: 100 MB to 10 GB.
+    /// Choices for the free-space limit, in bytes: 100 MB to 100 GB.
     public static let minimumFreeBytesChoices: [Int64] =
-        [100, 300, 500, 1_000, 2_000, 5_000, 10_000].map { $0 * 1_000_000 }
+        [100, 300, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000].map { $0 * 1_000_000 }
 
     public var hotkey: KeyCombo = .defaultToggle
     public var resolution: ResolutionPreset = .fullHD1080

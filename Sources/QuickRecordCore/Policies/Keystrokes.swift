@@ -45,7 +45,7 @@ public enum KeystrokeFormatter {
 }
 
 /// The row of keys on screen: typed text joins into one run, every other key is its own
-/// cap, and only the most recent ones are kept so the row fits on the screen.
+/// cap, and only the most recent ones are kept so the row fits on the screen (`fit`).
 public struct KeystrokeStrip: Equatable, Sendable {
     public private(set) var tokens: [KeystrokeToken] = []
     public let maxTokens: Int
@@ -72,11 +72,31 @@ public struct KeystrokeStrip: Equatable, Sendable {
     public mutating func clear() {
         tokens.removeAll()
     }
+
+    /// Makes the row fit `maxWidth`, never wider (the user's decision, 2026-12-15): the
+    /// oldest tokens go first; if the one left is still too wide, its oldest characters go.
+    /// - Parameter width: the row's width with the given tokens.
+    public mutating func fit(maxWidth: CGFloat, width: ([KeystrokeToken]) -> CGFloat) {
+        while tokens.count > 1, width(tokens) > maxWidth {
+            tokens.removeFirst()
+        }
+        while let only = tokens.first, width(tokens) > maxWidth {
+            let shorter: KeystrokeToken
+            switch only {
+            case .text(let typed): shorter = .text(String(typed.dropFirst()))
+            case .key(let name): shorter = .key(String(name.dropFirst()))
+            }
+            switch shorter {
+            case .text(let rest), .key(let rest):
+                tokens = rest.isEmpty ? [] : [shorter]
+            }
+        }
+    }
 }
 
 /// Where the row of keys sits on the recorded display, in steps along each axis:
 /// horizontal 0 is the left edge, `steps` the right edge; vertical 0 is the bottom,
-/// `steps` the top (below the menu bar). `steps` is even, so the middle step centres
+/// `steps` the very top of the display, over the menu bar. `steps` is even, so the middle step centres
 /// the row.
 public struct KeystrokePosition: Codable, Equatable, Hashable, Sendable {
     /// 20 steps per axis (the user's decision, 2026-12-15): 21 places, from 0 to 20.
@@ -100,8 +120,9 @@ public struct KeystrokePosition: Codable, Equatable, Hashable, Sendable {
 
     /// Space between the row and the bottom edge at vertical 0, as the row has always had.
     public static let bottomMargin: CGFloat = 72
-    /// Space between the row and the menu bar at the top step.
-    public static let topMargin: CGFloat = 24
+    /// Space between the row and the top edge at the top step: none, so the top step is
+    /// the very top of the display, over the menu bar (the user's decision, 2026-12-15).
+    public static let topMargin: CGFloat = 0
     /// Space between the row and the left or right edge at the outer steps.
     public static let sideMargin: CGFloat = 40
 
@@ -110,14 +131,13 @@ public struct KeystrokePosition: Codable, Equatable, Hashable, Sendable {
     /// - Parameters:
     ///   - rowSize: the row's size.
     ///   - bounds: the display, in the overlay's coordinates.
-    ///   - topInset: the menu bar's height on that display, so a top row stays below it.
     /// A row wider than the room starts at the left edge; one taller sits at the bottom margin.
-    public func rowOrigin(rowSize: CGSize, in bounds: CGRect, topInset: CGFloat) -> CGPoint {
+    public func rowOrigin(rowSize: CGSize, in bounds: CGRect) -> CGPoint {
         let p = clamped()
         let left = bounds.minX + Self.sideMargin
         let right = bounds.maxX - Self.sideMargin - rowSize.width
         let bottom = bounds.minY + Self.bottomMargin
-        let top = bounds.maxY - topInset - Self.topMargin - rowSize.height
+        let top = bounds.maxY - Self.topMargin - rowSize.height
         let fx = CGFloat(p.horizontal) / CGFloat(Self.steps)
         let fy = CGFloat(p.vertical) / CGFloat(Self.steps)
         let x = left + (right - left) * fx
