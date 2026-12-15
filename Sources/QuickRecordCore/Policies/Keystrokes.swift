@@ -94,6 +94,35 @@ public struct KeystrokeStrip: Equatable, Sendable {
         holdsModifiers = false
     }
 
+    /// The modifiers held changed, by a press or a release, and the row follows them
+    /// (the user's decision, 2026-12-15: ⌃ then ⌥ then ⌥ up shows "⌃", not "⌃⌥"):
+    /// - one went down: the last cap shows every modifier now held ("⌃" → "⌃⌥");
+    /// - one came up and the last cap is still modifiers alone: it shows the ones left
+    ///   ("⌃⌥" → "⌃");
+    /// - one came up after a shortcut was made ("⌃⌥K"): the shortcut stays as made;
+    /// - none of ⌘ ⌃ ⌥ is left (all up, or ⇧ alone, which has no cap): the cap stays
+    ///   as last shown and the next key comes after it.
+    /// - Parameters:
+    ///   - modifiers: Carbon modifier flags now down, as `KeyCombo.Modifier`.
+    ///   - pressed: whether a modifier went down that was not down before
+    ///     (`HeldKeys.setModifiers`).
+    /// - Returns: whether the row changed and needs drawing again.
+    @discardableResult
+    public mutating func modifiersChanged(to modifiers: UInt32, pressed: Bool) -> Bool {
+        guard let token = KeystrokeFormatter.modifiersToken(modifiers: modifiers) else {
+            releaseModifiers()
+            return false
+        }
+        if pressed {
+            holdModifiers(token)
+            return true
+        }
+        guard holdsModifiers, let last = tokens.last else { return false }
+        guard last != token else { return false }
+        tokens[tokens.count - 1] = token
+        return true
+    }
+
     public mutating func clear() {
         tokens.removeAll()
         holdsModifiers = false

@@ -1512,6 +1512,18 @@ class Strip {
   }
   holdMods(tok) { this.dropMods(); this.tokens.push({ ...tok }); this.holdsMods = true; this.trim(); }
   releaseMods() { this.holdsMods = false; }
+  /** KeystrokeStrip.modifiersChanged: the cap follows the modifiers held, "⌃" → "⌃⌥" → "⌃"
+   *  as ⌥ goes down and up; a shortcut already made stays; with none of ⌘ ⌃ ⌥ left the cap
+   *  stays as last shown. tok: modsToken for the modifiers now down; pressed: one went down.
+   *  Returns whether the row changed. */
+  modsChanged(tok, pressed) {
+    if (!tok) { this.releaseMods(); return false; }
+    if (pressed) { this.holdMods(tok); return true; }
+    const last = this.tokens[this.tokens.length - 1];
+    if (!this.holdsMods || !last || last.s === tok.s) return false;
+    this.tokens[this.tokens.length - 1] = { ...tok };
+    return true;
+  }
   clear() { this.tokens = []; this.holdsMods = false; }
 }
 
@@ -1520,16 +1532,16 @@ class Strip {
 class KeyRow {
   constructor(el, { maxWidth, place }) { this.el = el; this.strip = new Strip(); this.held = false; this.maxWidth = maxWidth; this.place = place; }
   get visible() { return this.el.classList.contains("show"); }
+  /** f changes the strip and returns whether the row needs drawing again. */
   change(f) {
     if (!this.visible) this.strip.clear(); // after the row has faded, the next key starts a new one
-    f(this.strip);
+    if (!f(this.strip)) return;
     this.draw();
     this.el.classList.add("show");
     this.held ? this.stay() : this.fadeLater();
   }
-  add(tok) { this.change(s => s.add(tok)); }
-  holdMods(tok) { this.change(s => s.holdMods(tok)); }
-  releaseMods() { this.strip.releaseMods(); }
+  add(tok) { this.change(s => { s.add(tok); return true; }); }
+  modsChanged(tok, pressed) { this.change(s => s.modsChanged(tok, pressed)); }
   /** Keys went down or all came up: shows at once, before any new cap is drawn. */
   setHeld(held) {
     if (held === this.held) return;
@@ -1727,15 +1739,12 @@ const stage = (() => {
     keyRow.add(tok);
     events.push({ t: performance.now() - recStart, type: "key", tok: { ...tok } });
   }
-  /** ⌘ ⌃ ⌥ went down: one cap for every modifier held, which the next key turns into its shortcut. */
-  function mods(tok) {
-    if (!tok || !recordingKeys()) return;
-    keyRow.holdMods(tok);
-    events.push({ t: performance.now() - recStart, type: "mods", tok: { ...tok } });
-  }
-  function modsUp() {
-    keyRow.releaseMods();
-    if (recordingKeys()) events.push({ t: performance.now() - recStart, type: "modsUp" });
+  /** A modifier went down or up: one cap for the modifiers held, which the next key turns
+   *  into its shortcut. tok: modsToken for the modifiers now down (null if none of ⌘ ⌃ ⌥). */
+  function modsChanged(tok, pressed) {
+    if (!recordingKeys()) return;
+    keyRow.modsChanged(tok, pressed);
+    events.push({ t: performance.now() - recStart, type: "mods", tok: tok && { ...tok }, pressed });
   }
   /** Whether any key is down: the last cap looks pressed in until all are up. */
   function held(on) {
@@ -1781,7 +1790,10 @@ const stage = (() => {
   vp.addEventListener("pointerdown", e => {
     takeOver();
     const [x, y] = local(e);
-    ptrDown = true; vp.setPointerCapture(e.pointerId);
+    ptrDown = true;
+    // Capture keeps a drag going outside the stage, but it also sends the click to the
+    // stage instead of the button pressed: buttons (⌘V in the chat) are not captured.
+    if (!e.target.closest("button")) vp.setPointerCapture(e.pointerId);
     const card = e.target.closest(".card");
     if (card && e.button === 0) { pickCard(card, x, y); e.preventDefault(); }
     if (e.target === cmt) setTimeout(() => cmt.focus(), 0);
@@ -1796,6 +1808,8 @@ const stage = (() => {
   });
   const up = () => { if (!ptrDown) return; ptrDown = false; dropCard(); endGesture(true); };
   vp.addEventListener("pointerup", up); vp.addEventListener("pointercancel", up);
+  // Without capture the button may be let go outside the stage: end the press there too.
+  addEventListener("pointerup", up); addEventListener("pointercancel", up);
   $("#pasteBtn").addEventListener("click", e => { e.stopPropagation(); takeOver(); paste(); });
   recBtn.addEventListener("click", () => { takeOver(); toggle(); });
   $("#demoBtn").addEventListener("click", () => { userTookOver = false; runDemo(); });
@@ -1806,6 +1820,16 @@ const stage = (() => {
   const SHOWN_MODS = new Set(["MetaLeft", "MetaRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight"]);
   const isMod = c => /^(Meta|Control|Alt|Shift)(Left|Right)$/.test(c);
   const holding = () => [...down].some(c => !isMod(c) || SHOWN_MODS.has(c));
+  // ⌃ ⌥ ⇧ ⌘ down at the last modifier event, as flags: as in the app (HeldKeys.setModifiers),
+  // "pressed" means a modifier went down that was not down before, so the second ⌘ of
+  // left and right is not a new press.
+  let modBits = 0;
+  function modifierEvent(e) {
+    const now = (e.ctrlKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+    const pressed = (now & ~modBits) !== 0;
+    modBits = now;
+    modsChanged(modsToken(e), pressed);
+  }
   addEventListener("keydown", e => {
     if (playground && playground.listening) return;
     if (matchesHotkey(e)) { e.preventDefault(); if (e.repeat) return; takeOver(); toggle(); return; }
@@ -1813,9 +1837,8 @@ const stage = (() => {
     if (phase !== "rec" || mode === "demo" || !inView) return;
     if (isMod(e.code)) {
       if (e.repeat) return;
-      const wasDown = down.has(e.code);
       down.add(e.code); held(holding());
-      if (!wasDown) mods(modsToken(e));
+      modifierEvent(e);
       return;
     }
     const tok = tokenFor(e);
@@ -1831,10 +1854,11 @@ const stage = (() => {
     down.delete(e.code);
     // macOS browsers send no keyup for keys released while ⌘ is down: ⌘ up ends them all.
     if (e.key === "Meta") [...down].forEach(c => { if (!isMod(c)) down.delete(c); });
-    if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) modsUp();
     held(holding());
+    // A modifier came up: the flags on its keyup are the ones still down.
+    if (isMod(e.code)) modifierEvent(e);
   });
-  addEventListener("blur", () => { down.clear(); modsUp(); held(false); });
+  addEventListener("blur", () => { down.clear(); held(false); modBits = 0; modsChanged(null, false); });
   // Virtual keyboards send no usable keydown: take typed text from the field.
   cmt.addEventListener("input", e => { if (e.inputType === "insertText" && e.data && lastKeyUnidentified) key({ k: "text", s: e.data }); });
   let lastKeyUnidentified = false;
@@ -1902,12 +1926,13 @@ const stage = (() => {
       const text = { en: "Fixed in 0.3", ko: "0.3에서 고침", ja: "0.3で修正", zh: "已在 0.3 修复" }[lang];
       for (const ch of text) { cmt.value += ch; held(true); key({ k: "text", s: ch }); await wait(55); held(false); await wait(30); }
       await wait(250);
-      held(true); mods({ k: "key", s: "⌘" }); await wait(260); key({ k: "key", s: "⌘↩" }); await wait(160); modsUp(); held(false);
+      const M = s => ({ k: "key", s });
+      held(true); modsChanged(M("⌘"), true); await wait(260); key(M("⌘↩")); await wait(160); held(false); modsChanged(null, false);
       await wait(250); cmt.value = "";
       // ⇧⌘4 held for a while, so the long press shows
       await wait(700);
-      held(true); mods({ k: "key", s: "⌘" }); await wait(160); mods({ k: "key", s: "⇧⌘" }); await wait(200); key({ k: "key", s: "⇧⌘4" });
-      await wait(1000); modsUp(); held(false); await wait(1300);
+      held(true); modsChanged(M("⌘"), true); await wait(160); modsChanged(M("⇧⌘"), true); await wait(200); key(M("⇧⌘4"));
+      await wait(1000); held(false); modsChanged(null, false); await wait(1300);
       // Stop
       await stop(); await wait(1500);
       // Paste into the chat
@@ -1968,12 +1993,12 @@ const stage = (() => {
         if (e.type === "up") { if (e.drop) { label = "Drop"; color = STEP.drop; } labelT = e.t; upT = e.t; }
         if (e.type === "key" || e.type === "mods" || e.type === "held") {
           if (!rowVisible(e.t)) strip.clear();
+          let changed = true;
           if (e.type === "key") strip.add(e.tok);
-          if (e.type === "mods") strip.holdMods(e.tok);
+          if (e.type === "mods") changed = strip.modsChanged(e.tok, e.pressed);
           if (e.type === "held") held = e.on;
-          keyT = e.t;
+          if (changed) keyT = e.t; // as in the app, an unchanged row keeps its fade
         }
-        if (e.type === "modsUp") strip.releaseMods();
       }
       if (down) {
         const fade = upT != null ? Math.max(0, 1 - (tm - upT) / 350) : 1;

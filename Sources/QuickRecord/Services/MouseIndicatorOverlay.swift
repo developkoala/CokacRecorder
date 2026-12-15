@@ -175,18 +175,13 @@ final class MouseIndicatorOverlay {
         heldChanged()
     }
 
-    /// A modifier went down or up. A press shows every modifier held as one cap ("⌘",
-    /// then "⇧⌘"), which the next key turns into its shortcut ("⇧⌘4"); a release changes
-    /// nothing on screen, so a modifier pressed alone stays shown like any other key.
+    /// A modifier went down or up: the cap follows the modifiers held
+    /// (`KeystrokeStrip.modifiersChanged`): "⌃", "⌃⌥", and "⌃" again when ⌥ comes up.
     fileprivate func modifiersChanged(flags: CGEventFlags) {
         let now = Self.modifiers(of: flags)
         let pressed = held.setModifiers(now)
         heldChanged()
-        if now == 0 {
-            indicator?.releaseModifiers()
-        } else if pressed, let token = KeystrokeFormatter.modifiersToken(modifiers: now) {
-            indicator?.holdModifiers(token)
-        }
+        indicator?.modifiersChanged(to: now, pressed: pressed)
     }
 
     private static func modifiers(of flags: CGEventFlags) -> UInt32 {
@@ -398,16 +393,11 @@ private final class IndicatorView: NSView {
     // MARK: Keys
 
     func showKey(_ token: KeystrokeToken) {
-        changeKeyRow { $0.add(token) }
+        changeKeyRow { $0.add(token); return true }
     }
 
-    func holdModifiers(_ token: KeystrokeToken) {
-        changeKeyRow { $0.holdModifiers(token) }
-    }
-
-    /// Nothing to redraw: the modifier cap stays until it fades with the row.
-    func releaseModifiers() {
-        strip.releaseModifiers()
+    func modifiersChanged(to modifiers: UInt32, pressed: Bool) {
+        changeKeyRow { $0.modifiersChanged(to: modifiers, pressed: pressed) }
     }
 
     /// Keys are down: the row stays and its last cap looks pressed in. When the last
@@ -427,10 +417,11 @@ private final class IndicatorView: NSView {
 
     private var keyRowVisible: Bool { (keyRow.presentation()?.opacity ?? keyRow.opacity) > 0 }
 
-    private func changeKeyRow(_ change: (inout KeystrokeStrip) -> Void) {
+    /// - Parameter change: changes the row; returns whether it needs drawing again.
+    private func changeKeyRow(_ change: (inout KeystrokeStrip) -> Bool) {
         // After the row has faded out, the next key starts a new row.
         if !keyRowVisible { strip.clear() }
-        change(&strip)
+        guard change(&strip) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layoutKeyRow()
