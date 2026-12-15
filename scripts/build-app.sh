@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds CokacRecorder.app with SwiftPM (no Xcode project needed). macOS 15+, Xcode 16+.
 #
-#   scripts/build-app.sh                      # release build, ad-hoc signed
+#   scripts/build-app.sh                      # signed with SIGN_IDENTITY from scripts/signing.env, else ad-hoc
 #   SIGN_IDENTITY="Apple Development: ..." scripts/build-app.sh
 #   SIGN_IDENTITY="Developer ID Application: ..." scripts/build-app.sh   # for notarization
 #   UNIVERSAL=1 scripts/build-app.sh          # arm64 + x86_64
@@ -11,6 +11,7 @@
 # stable identity while developing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/signing.sh
 
 CONFIG="${CONFIG:-release}"
 IDENTITY="${SIGN_IDENTITY:--}"

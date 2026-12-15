@@ -1,16 +1,18 @@
 #!/bin/bash
 # Packages build/CokacRecorder.app as a notarized DMG (PRD 11, stage 4).
 #
-#   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
-#   NOTARY_PROFILE=cokacrecorder-notary scripts/make-dmg.sh
+#   scripts/make-dmg.sh
 #
+# SIGN_IDENTITY (a Developer ID Application certificate) and NOTARY_PROFILE come from
+# scripts/signing.env (git-ignored; copy scripts/signing.env.example) or the command line.
 # Create the notary profile once with:
-#   xcrun notarytool store-credentials cokacrecorder-notary --apple-id ... --team-id ...
+#   xcrun notarytool store-credentials cokacrecorder-notary --apple-id <Apple ID> --team-id <TEAMID>
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/signing.sh
 
-: "${SIGN_IDENTITY:?Set SIGN_IDENTITY to a Developer ID Application identity}"
-: "${NOTARY_PROFILE:?Set NOTARY_PROFILE to a notarytool keychain profile}"
+: "${SIGN_IDENTITY:?Set SIGN_IDENTITY in scripts/signing.env (see scripts/signing.env.example)}"
+: "${NOTARY_PROFILE:?Set NOTARY_PROFILE in scripts/signing.env (see scripts/signing.env.example)}"
 
 UNIVERSAL="${UNIVERSAL:-1}" SIGN_IDENTITY="$SIGN_IDENTITY" scripts/build-app.sh
 

@@ -1,17 +1,20 @@
 #!/bin/bash
-# Rebuilds CokacRecorder.app and starts it with a fresh Screen Recording permission:
-#   quit → build → register with Launch Services → reset the permission → open.
+# Rebuilds CokacRecorder.app and opens it:
+#   quit → build → register with Launch Services → (reset the permissions) → open.
 #
 #   scripts/run.sh
 #
-# Why the reset: build-app.sh signs ad-hoc, so every build has a new signature and
-# the permission granted to the previous build no longer applies (System Settings
-# still shows CokacRecorder as allowed). Not needed once you build with a stable
-# SIGN_IDENTITY — pass KEEP_PERMISSION=1 then.
+# Signed with your certificate (scripts/signing.env), every build has the same signature
+# and keeps its Screen Recording and Input Monitoring permissions.
+# Without a certificate the build is signed ad-hoc: its signature changes every time and
+# the permission granted to the previous build no longer applies (System Settings still
+# shows CokacRecorder as allowed), so the permissions are reset to be asked again.
+# KEEP_PERMISSION=1 / 0 overrides that choice.
 # After it opens: menu "녹화 시작" → "Open System Settings" → turn CokacRecorder on → "Quit & Reopen".
 # With the key display on, Input Monitoring is asked for again too (설정 › 녹화 › 키 입력 표시).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/signing.sh
 
 BUNDLE_ID="com.cokac.CokacRecorder"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
@@ -34,7 +37,12 @@ while IFS= read -r other; do
 done < <(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null)
 "$LSREGISTER" -f "$THIS_APP"
 
-if [[ "${KEEP_PERMISSION:-0}" != "1" ]]; then
+if [[ -n "${SIGN_IDENTITY-}" && "${SIGN_IDENTITY}" != "-" ]]; then
+  DEFAULT_KEEP=1
+else
+  DEFAULT_KEEP=0
+fi
+if [[ "${KEEP_PERMISSION:-$DEFAULT_KEEP}" != "1" ]]; then
   tccutil reset ScreenCapture "$BUNDLE_ID" || echo "(no Screen Recording permission to reset)"
   tccutil reset ListenEvent "$BUNDLE_ID" || echo "(no Input Monitoring permission to reset)"
 fi

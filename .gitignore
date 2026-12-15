@@ -4,3 +4,5 @@ build/
 *.xcodeproj/
 DerivedData/
 .DS_Store
+# Local signing settings (certificate name, Team ID): never commit
+scripts/signing.env
