@@ -1,0 +1,169 @@
+import AppKit
+import Combine
+import QuickRecordCore
+import SwiftUI
+
+/// State behind the settings and onboarding windows.
+@MainActor
+final class SettingsModel: ObservableObject {
+    @Published private(set) var settings: AppSettings
+    @Published var hotkeyError: String?
+    @Published var isCapturingHotkey = false
+    @Published private(set) var usedBytes: Int64 = 0
+    @Published private(set) var recordingCount = 0
+    @Published private(set) var hasPermission = false
+    @Published private(set) var hasInputMonitoring = false
+
+    static let inputMonitoringSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
+
+    let store: SettingsStore
+    let coordinator: RecordingCoordinator
+    let hotkeys: HotkeyService
+    let permission: PermissionService
+    let feedback: FeedbackService
+    var onHotkeyRegistered: (() -> Void)?
+
+    private var keyMonitor: Any?
+
+    init(store: SettingsStore, coordinator: RecordingCoordinator, hotkeys: HotkeyService,
+         permission: PermissionService, feedback: FeedbackService) {
+        self.store = store
+        self.coordinator = coordinator
+        self.hotkeys = hotkeys
+        self.permission = permission
+        self.feedback = feedback
+        self.settings = store.settings
+        refreshStorage()
+        probePermission()
+    }
+
+    static let settingsDidChange = Notification.Name("com.cokac.CokacRecorder.settingsDidChange")
+
+    func update(_ change: (inout AppSettings) -> Void) {
+        store.update(change)
+        settings = store.settings
+        NotificationCenter.default.post(name: Self.settingsDidChange, object: nil)
+    }
+
+    /// A two-way binding to one setting.
+    func binding<Value>(_ keyPath: WritableKeyPath<AppSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { self.settings[keyPath: keyPath] },
+            set: { newValue in self.update { $0[keyPath: keyPath] = newValue } }
+        )
+    }
+
+    func refreshStorage() {
+        coordinator.store.pruneMissingFiles()
+        usedBytes = coordinator.store.totalBytes
+        recordingCount = coordinator.store.items.count
+    }
+
+    /// Cheap check for polling: only ever turns the status on.
+    func refreshPermission() {
+        if permission.preflight { hasPermission = true }
+    }
+
+    func refreshInputMonitoring() {
+        hasInputMonitoring = CGPreflightListenEventAccess()
+    }
+
+    /// Turning the key display on asks for Input Monitoring (the system prompt the first time).
+    func setShowsKeystrokes(_ on: Bool) {
+        update { $0.showsKeystrokes = on }
+        if on, !CGPreflightListenEventAccess() {
+            CGRequestListenEventAccess()
+        }
+        refreshInputMonitoring()
+    }
+
+    /// The real check through ScreenCaptureKit.
+    func probePermission() {
+        Task { hasPermission = await permission.probe() }
+    }
+
+    func applyRetentionNow() {
+        coordinator.applyRetention(policy: settings.retentionPolicy)
+        refreshStorage()
+    }
+
+    /// Deletes every recording that is not pinned and not on the clipboard.
+    func deleteUnpinned() {
+        let protected = ClipboardProtection.protectedIDs(
+            items: coordinator.store.items,
+            directory: coordinator.store.recordingsDirectory,
+            clipboard: ClipboardService().snapshot(),
+            now: Date(),
+            grace: 0
+        )
+        for item in coordinator.store.items where !item.isPinned && !protected.contains(item.id) {
+            coordinator.delete(item)
+        }
+        refreshStorage()
+    }
+
+    // MARK: Hotkey capture
+
+    func beginHotkeyCapture() {
+        guard !isCapturingHotkey else { return }
+        hotkeyError = nil
+        isCapturingHotkey = true
+        hotkeys.suspend()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            // Pass only Sendable values into the main-actor closure, not the NSEvent.
+            let keyCode = event.keyCode
+            let flags = event.modifierFlags
+            MainActor.assumeIsolated {
+                self.captured(keyCode: keyCode, modifierFlags: flags)
+            }
+            return nil
+        }
+    }
+
+    func cancelHotkeyCapture() {
+        endCapture()
+        hotkeys.resume()
+    }
+
+    private func captured(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) {
+        let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if keyCode == UInt16(KeyCombo.Key.escape), flags.intersection([.command, .control, .option, .shift]).isEmpty {
+            cancelHotkeyCapture()
+            return
+        }
+        var modifiers: UInt32 = 0
+        if flags.contains(.command) { modifiers |= KeyCombo.Modifier.command }
+        if flags.contains(.shift) { modifiers |= KeyCombo.Modifier.shift }
+        if flags.contains(.option) { modifiers |= KeyCombo.Modifier.option }
+        if flags.contains(.control) { modifiers |= KeyCombo.Modifier.control }
+        let combo = KeyCombo(keyCode: UInt32(keyCode), modifiers: modifiers)
+
+        if let problem = combo.validate() {
+            hotkeyError = problem.userMessage
+            return  // keep capturing
+        }
+        endCapture()
+        setHotkey(combo)
+    }
+
+    func setHotkey(_ combo: KeyCombo) {
+        do {
+            try hotkeys.register(combo)
+            update { $0.hotkey = combo }
+            hotkeyError = nil
+            onHotkeyRegistered?()
+        } catch {
+            // The previous hotkey stays registered (HotkeyService restores it).
+            hotkeyError = error.localizedDescription
+            if hotkeys.current == nil { hotkeys.resume() }
+        }
+    }
+
+    private func endCapture() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        isCapturingHotkey = false
+    }
+}
+

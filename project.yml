@@ -1,0 +1,44 @@
+# XcodeGen spec: `brew install xcodegen && xcodegen generate` creates CokacRecorder.xcodeproj.
+# The app target compiles Sources/QuickRecord and links QuickRecordCore from Package.swift.
+name: CokacRecorder
+options:
+  bundleIdPrefix: com.cokac
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  QuickRecordPackage:
+    path: .
+targets:
+  CokacRecorder:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/QuickRecord
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/QuickRecord.entitlements"
+          - "Resources/AppIcon"
+    dependencies:
+      - package: QuickRecordPackage
+        product: QuickRecordCore
+    settings:
+      base:
+        PRODUCT_NAME: CokacRecorder
+        PRODUCT_BUNDLE_IDENTIFIER: com.cokac.CokacRecorder
+        INFOPLIST_FILE: Sources/QuickRecord/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Sources/QuickRecord/Resources/QuickRecord.entitlements
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+schemes:
+  CokacRecorder:
+    build:
+      targets:
+        CokacRecorder: all
+    run:
+      config: Debug

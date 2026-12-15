@@ -1,0 +1,441 @@
+import Foundation
+import XCTest
+@testable import QuickRecordCore
+
+final class HotkeyToggleGateTests: XCTestCase {
+    func testAutoRepeatWhileHeldIsIgnored() {
+        var gate = HotkeyToggleGate()
+        XCTAssertTrue(gate.keyDown())
+        XCTAssertFalse(gate.keyDown())
+        XCTAssertFalse(gate.keyDown())
+        gate.keyUp()
+        XCTAssertTrue(gate.keyDown())
+    }
+
+    func testEachPressAndReleaseToggles() {
+        var gate = HotkeyToggleGate()
+        for _ in 0..<5 {
+            XCTAssertTrue(gate.keyDown())
+            gate.keyUp()
+        }
+    }
+
+    func testResetForgetsHeldKey() {
+        var gate = HotkeyToggleGate()
+        XCTAssertTrue(gate.keyDown())
+        gate.reset()
+        XCTAssertTrue(gate.keyDown())
+    }
+}
+
+final class KeyComboTests: XCTestCase {
+    func testDefaultIsControlOptionCommandR() {
+        XCTAssertEqual(KeyCombo.defaultToggle.displayString, "⌃⌥⌘R")
+        XCTAssertNil(KeyCombo.defaultToggle.validate())
+    }
+
+    func testValidation() {
+        typealias M = KeyCombo.Modifier
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.r, modifiers: 0).validate(), .needsCommandOrControl)
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.r, modifiers: M.option).validate(), .needsCommandOrControl)
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.r, modifiers: M.option | M.shift).validate(), .needsCommandOrControl)
+        XCTAssertNil(KeyCombo(keyCode: KeyCombo.Key.r, modifiers: M.control | M.shift).validate())
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.escape, modifiers: M.command).validate(), .escapeNotAllowed)
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.q, modifiers: M.command).validate(), .reservedBySystem)
+        XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.five, modifiers: M.command | M.shift).validate(), .reservedBySystem)
+        XCTAssertNil(KeyCombo(keyCode: 0x69, modifiers: 0).validate(), "F13 alone is fine")
+    }
+
+    func testDisplayOrder() {
+        typealias M = KeyCombo.Modifier
+        XCTAssertEqual(KeyCombo(keyCode: 0x01, modifiers: M.all).displayString, "⌃⌥⇧⌘S")
+        XCTAssertEqual(KeyCombo(keyCode: 0x7A, modifiers: M.shift).displayString, "⇧F1")
+    }
+}
+
+final class OutputSizeTests: XCTestCase {
+    func size(_ w: Int, _ h: Int, _ preset: ResolutionPreset) -> PixelSize {
+        OutputSizeCalculator.outputSize(source: PixelSize(width: w, height: h), preset: preset)
+    }
+
+    func testRetinaLaptopFitsInside1080Box() {
+        // 1512×982 pt @2x = 3024×1964 px (aspect 1.54): height bound.
+        XCTAssertEqual(size(3024, 1964, .fullHD1080), PixelSize(width: 1662, height: 1080))
+    }
+
+    func testExact1080pIsUnchanged() {
+        XCTAssertEqual(size(1920, 1080, .fullHD1080), PixelSize(width: 1920, height: 1080))
+        XCTAssertEqual(size(3840, 2160, .fullHD1080), PixelSize(width: 1920, height: 1080))
+    }
+
+    func testNeverUpscales() {
+        XCTAssertEqual(size(1280, 800, .fullHD1080), PixelSize(width: 1280, height: 800))
+        XCTAssertEqual(size(1280, 800, .uhd2160), PixelSize(width: 1280, height: 800))
+    }
+
+    func testUltrawideIsWidthBound() {
+        XCTAssertEqual(size(3440, 1440, .fullHD1080), PixelSize(width: 1920, height: 802))
+    }
+
+    func testPortraitUsesRotatedBox() {
+        XCTAssertEqual(size(1440, 2560, .fullHD1080), PixelSize(width: 1080, height: 1920))
+    }
+
+    func testDimensionsAreEven() {
+        let s = size(1367, 769, .original)
+        XCTAssertEqual(s.width % 2, 0)
+        XCTAssertEqual(s.height % 2, 0)
+        XCTAssertEqual(s, PixelSize(width: 1366, height: 768))
+    }
+
+    func testOriginalIsClampedToH264Limit() {
+        // 5K Studio Display: 5120×2880.
+        XCTAssertEqual(size(5120, 2880, .original), PixelSize(width: 4096, height: 2304))
+        XCTAssertEqual(size(3024, 1964, .original), PixelSize(width: 3024, height: 1964))
+    }
+
+    func testAspectRatioIsPreserved() {
+        for (w, h) in [(3024, 1964), (3456, 2234), (2560, 1600), (5120, 2160), (1080, 1920)] {
+            for preset in ResolutionPreset.allCases {
+                let s = size(w, h, preset)
+                let ratioIn = Double(w) / Double(h), ratioOut = Double(s.width) / Double(s.height)
+                XCTAssertEqual(ratioIn, ratioOut, accuracy: 0.01, "\(w)×\(h) \(preset) → \(s)")
+                XCTAssertLessThanOrEqual(s.width, w)
+                XCTAssertLessThanOrEqual(s.height, h)
+            }
+        }
+    }
+}
+
+final class DisplayChooserTests: XCTestCase {
+    let main = DisplayInfo(id: 1, x: 0, y: 0, width: 1512, height: 982, backingScale: 2)
+    let right = DisplayInfo(id: 2, x: 1512, y: -200, width: 2560, height: 1440, backingScale: 1)
+    let above = DisplayInfo(id: 3, x: 0, y: 982, width: 1920, height: 1080, backingScale: 1)
+
+    func choose(_ x: Double, _ y: Double, primary: UInt32? = 1) -> UInt32? {
+        DisplayChooser.choose(cursorX: x, cursorY: y, displays: [main, right, above], primaryID: primary)?.id
+    }
+
+    func testCursorDisplayWins() {
+        XCTAssertEqual(choose(10, 10), 1)
+        XCTAssertEqual(choose(2000, 500), 2)
+        XCTAssertEqual(choose(2000, -100), 2, "negative coordinates")
+        XCTAssertEqual(choose(100, 1500), 3)
+    }
+
+    func testEdgesBelongToOneDisplay() {
+        XCTAssertEqual(choose(1512, 100), 2, "left edge of right display")
+        XCTAssertEqual(choose(1511.9, 100), 1)
+    }
+
+    func testOffScreenCursorFallsBackToNearest() {
+        XCTAssertEqual(choose(5000, 0), 2)
+        XCTAssertEqual(choose(-50, 10), 1)
+    }
+
+    func testNonFiniteCursorFallsBackToPrimary() {
+        XCTAssertEqual(choose(.nan, .nan, primary: 3), 3)
+        XCTAssertEqual(choose(.nan, .nan, primary: 99), 1, "unknown primary → first")
+    }
+
+    func testNoDisplays() {
+        XCTAssertNil(DisplayChooser.choose(cursorX: 0, cursorY: 0, displays: [], primaryID: 1))
+    }
+
+    func testPixelSizeUsesBackingScale() {
+        XCTAssertEqual(main.pixelSize, PixelSize(width: 3024, height: 1964))
+    }
+}
+
+final class FileNamerTests: XCTestCase {
+    func testFormat() {
+        // 2026-12-15 10:38:21 UTC
+        let date = Date(timeIntervalSince1970: 1_797_331_101)
+        let id = UUID(uuidString: "a1b2c3d4-0000-0000-0000-000000000000")!
+        let name = RecordingFileNamer.fileName(date: date, timeZone: TimeZone(identifier: "UTC")!, uniqueID: id)
+        XCTAssertEqual(name, "CokacRecorder_2026-12-15_10-38-21_A1B2.mp4")
+    }
+
+    func testSameSecondGivesDifferentNames() {
+        let date = Date()
+        let names = Set((0..<200).map { _ in RecordingFileNamer.fileName(date: date) })
+        XCTAssertGreaterThan(names.count, 190)
+    }
+}
+
+final class RetentionPolicyTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let gb = AppSettings.gigabyte
+    let policy = RetentionPolicy(maxAge: 7 * 86_400, maxTotalBytes: 5 * AppSettings.gigabyte)
+
+    func item(daysAgo: Double, gb size: Double = 0.1, pinned: Bool = false) -> RecordingItem {
+        RecordingItem(
+            fileName: "\(UUID()).mp4",
+            createdAt: now.addingTimeInterval(-daysAgo * 86_400),
+            durationSeconds: 10,
+            sizeBytes: Int64(size * Double(AppSettings.gigabyte)),
+            isPinned: pinned
+        )
+    }
+
+    func testDeletesOlderThanMaxAge() {
+        let old = item(daysAgo: 8), fresh = item(daysAgo: 1)
+        let plan = policy.plan(items: [fresh, old], protectedIDs: [], now: now)
+        XCTAssertEqual(plan.deletions, [old.id])
+        XCTAssertTrue(plan.isWithinLimit)
+    }
+
+    func testDeletesOldestUntilUnderSizeLimit() {
+        let a = item(daysAgo: 3, gb: 2), b = item(daysAgo: 2, gb: 2), c = item(daysAgo: 1, gb: 2)
+        let plan = policy.plan(items: [c, a, b], protectedIDs: [], now: now)
+        XCTAssertEqual(plan.deletions, [a.id])
+        XCTAssertEqual(plan.remainingBytes, 4 * gb)
+        XCTAssertTrue(plan.isWithinLimit)
+    }
+
+    func testPinnedAndProtectedAreKept() {
+        let pinned = item(daysAgo: 30, gb: 1, pinned: true)
+        let protected = item(daysAgo: 30, gb: 1)
+        let plain = item(daysAgo: 30, gb: 1)
+        let plan = policy.plan(items: [pinned, protected, plain], protectedIDs: [protected.id], now: now)
+        XCTAssertEqual(plan.deletions, [plain.id])
+    }
+
+    func testReportsWhenProtectedItemsAloneExceedLimit() {
+        let pinned = item(daysAgo: 1, gb: 4, pinned: true)
+        let protected = item(daysAgo: 2, gb: 2)
+        let deletable = item(daysAgo: 3, gb: 1)
+        let plan = policy.plan(items: [pinned, protected, deletable], protectedIDs: [protected.id], now: now)
+        XCTAssertEqual(plan.deletions, [deletable.id])
+        XCTAssertEqual(plan.remainingBytes, 6 * gb)
+        XCTAssertFalse(plan.isWithinLimit)
+    }
+
+    func testExactlyAtLimitIsNotWithinLimit() {
+        let a = item(daysAgo: 1, gb: 5, pinned: true)
+        XCTAssertFalse(policy.plan(items: [a], protectedIDs: [], now: now).isWithinLimit)
+    }
+}
+
+final class ClipboardProtectionTests: XCTestCase {
+    let dir = URL(fileURLWithPath: "/tmp/qr/Recordings", isDirectory: true)
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+
+    func testFileOnClipboardIsProtected() {
+        let a = RecordingItem(fileName: "a.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1)
+        let b = RecordingItem(fileName: "b.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1)
+        let snap = ClipboardSnapshot(changeCount: 3, fileURLs: [dir.appendingPathComponent("b.mp4")])
+        XCTAssertEqual(ClipboardProtection.protectedIDs(items: [a, b], directory: dir, clipboard: snap, now: now), [b.id])
+    }
+
+    func testUnreadableClipboardProtectsLastCopied() {
+        let a = RecordingItem(fileName: "a.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1,
+                              lastCopiedAt: now.addingTimeInterval(-10 * 86_400))
+        let b = RecordingItem(fileName: "b.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1,
+                              lastCopiedAt: now.addingTimeInterval(-9 * 86_400))
+        let c = RecordingItem(fileName: "c.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1)
+        XCTAssertEqual(ClipboardProtection.protectedIDs(items: [a, b, c], directory: dir, clipboard: nil, now: now), [b.id])
+    }
+
+    func testRecentlyCopiedStaysProtectedAfterClipboardChanges() {
+        let a = RecordingItem(fileName: "a.mp4", createdAt: now, durationSeconds: 1, sizeBytes: 1,
+                              lastCopiedAt: now.addingTimeInterval(-60))
+        let snap = ClipboardSnapshot(changeCount: 9, fileURLs: [])
+        XCTAssertEqual(ClipboardProtection.protectedIDs(items: [a], directory: dir, clipboard: snap, now: now), [a.id])
+        XCTAssertEqual(ClipboardProtection.protectedIDs(items: [a], directory: dir, clipboard: snap,
+                                                        now: now.addingTimeInterval(2 * 3600)), [])
+    }
+}
+
+final class SettingsTests: XCTestCase {
+    func testMissingKeysUseDefaults() throws {
+        let json = #"{"framesPerSecond": 60, "autoCopy": false}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(s.framesPerSecond, 60)
+        XCTAssertFalse(s.autoCopy)
+        XCTAssertEqual(s.hotkey, .defaultToggle)
+        XCTAssertEqual(s.resolution, .fullHD1080)
+        XCTAssertEqual(s.retentionDays, 7)
+        XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
+        XCTAssertEqual(s.maxDurationSeconds, 600)
+    }
+
+    func testElapsedTimeIsOffAndOldKeyIsNotCarriedOver() throws {
+        XCTAssertFalse(AppSettings().showsElapsedTime)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showsElapsedTime": true}"#.utf8))
+        XCTAssertFalse(old.showsElapsedTime)
+        var s = AppSettings(); s.showsElapsedTime = true
+        let round = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertTrue(round.showsElapsedTime)
+    }
+
+    func testMouseClicksNeedTheCursor() {
+        let url = URL(fileURLWithPath: "/tmp/x.mp4")
+        let size = PixelSize(width: 2, height: 2)
+        XCTAssertTrue(RecordingRequest(displayID: 1, outputURL: url, outputSize: size, framesPerSecond: 30,
+                                       showsCursor: true, showsMouseClicks: true).showsMouseClicks)
+        XCTAssertFalse(RecordingRequest(displayID: 1, outputURL: url, outputSize: size, framesPerSecond: 30,
+                                        showsCursor: false, showsMouseClicks: true).showsMouseClicks)
+    }
+
+    func testInvalidValuesAreSanitized() throws {
+        let json = #"{"framesPerSecond": 24, "resolution": "8k", "maxDurationSeconds": 1, "hotkey": {"keyCode": 15, "modifiers": 0}}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(s.framesPerSecond, 30)
+        XCTAssertEqual(s.resolution, .fullHD1080)
+        XCTAssertEqual(s.maxDurationSeconds, 10)
+        XCTAssertEqual(s.hotkey, .defaultToggle)
+    }
+
+    func testStorePersists() {
+        let suite = "CokacRecorderTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SettingsStore(defaults: defaults)
+        store.update { $0.showsCursor = false; $0.framesPerSecond = 15 }
+        let reloaded = SettingsStore(defaults: defaults)
+        XCTAssertFalse(reloaded.settings.showsCursor)
+        XCTAssertEqual(reloaded.settings.framesPerSecond, 15)
+    }
+}
+
+@MainActor
+final class RecordingStoreTests: XCTestCase {
+    func testLoadAdoptsUnknownFilesAndDropsMissingOnes() throws {
+        let root = try makeTempDirectory()
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+
+        let temp = store.makeInProgressURL(date: Date())
+        try Data(repeating: 1, count: 10).write(to: temp)
+        let item = try store.commit(inProgressURL: temp, createdAt: Date(), durationSeconds: 1, pixelSize: nil)
+
+        let stray = store.recordingsDirectory.appendingPathComponent("CokacRecorder_stray.mp4")
+        try Data(repeating: 1, count: 20).write(to: stray)
+
+        let reloaded = RecordingStore(rootDirectory: root)
+        try reloaded.load()
+        XCTAssertEqual(Set(reloaded.items.map(\.fileName)), [item.fileName, "CokacRecorder_stray.mp4"])
+
+        try FileManager.default.removeItem(at: reloaded.url(for: item))
+        XCTAssertEqual(reloaded.pruneMissingFiles().map(\.id), [item.id])
+        XCTAssertEqual(reloaded.items.map(\.fileName), ["CokacRecorder_stray.mp4"])
+    }
+
+    func testCommitAvoidsOverwritingExistingFile() throws {
+        let root = try makeTempDirectory()
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        let name = "CokacRecorder_same.mp4"
+        try Data([1]).write(to: store.recordingsDirectory.appendingPathComponent(name))
+        let temp = store.inProgressDirectory.appendingPathComponent(name)
+        try Data([2, 2]).write(to: temp)
+        let item = try store.commit(inProgressURL: temp, createdAt: Date(), durationSeconds: 1, pixelSize: nil)
+        XCTAssertNotEqual(item.fileName, name)
+        XCTAssertEqual(try Data(contentsOf: store.recordingsDirectory.appendingPathComponent(name)), Data([1]))
+    }
+
+    func testRecentListsAtMostTen() throws {
+        let root = try makeTempDirectory()
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        for i in 0..<12 {
+            let temp = store.makeInProgressURL(date: Date())
+            try Data([1]).write(to: temp)
+            _ = try store.commit(inProgressURL: temp, createdAt: Date(timeIntervalSince1970: Double(i)), durationSeconds: 1, pixelSize: nil)
+        }
+        XCTAssertEqual(store.recent.count, 10)
+        XCTAssertEqual(store.recent.first?.createdAt, Date(timeIntervalSince1970: 11))
+    }
+}
+
+final class KeystrokeTests: XCTestCase {
+    typealias M = KeyCombo.Modifier
+
+    func testPlainKeysAreText() {
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x04, modifiers: 0, characters: "h"), .text("h"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x04, modifiers: M.shift, characters: "H"), .text("H"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x31, modifiers: 0, characters: " "), .text(" "))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x04, modifiers: 0, characters: "ㅗ"), .text("ㅗ"), "Korean layout")
+    }
+
+    func testShortcutsUseKeyNames() {
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x08, modifiers: M.command, characters: "c"), .key("⌘C"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x15, modifiers: M.command | M.shift, characters: "$"), .key("⇧⌘4"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x0E, modifiers: M.option, characters: "´"), .key("⌥E"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x31, modifiers: M.command, characters: " "), .key("⌘Space"))
+    }
+
+    func testSpecialKeysAreNamed() {
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x24, modifiers: 0, characters: "\r"), .key("↩"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x33, modifiers: 0, characters: "\u{7f}"), .key("⌫"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x35, modifiers: 0, characters: "\u{1b}"), .key("⎋"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x30, modifiers: M.shift, characters: "\t"), .key("⇧⇥"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x7B, modifiers: 0, characters: nil), .key("←"))
+        XCTAssertEqual(KeystrokeFormatter.token(keyCode: 0x60, modifiers: 0, characters: nil), .key("F5"))
+    }
+
+    func testStripJoinsTypedTextAndKeepsRecentKeys() {
+        var strip = KeystrokeStrip(maxTokens: 3, maxTextLength: 5)
+        for c in "hello world" { strip.add(.text(String(c))) }
+        XCTAssertEqual(strip.tokens, [.text("world")])
+        strip.add(.key("↩"))
+        strip.add(.text("a"))
+        XCTAssertEqual(strip.tokens, [.text("world"), .key("↩"), .text("a")])
+        strip.add(.key("⌘S"))
+        XCTAssertEqual(strip.tokens, [.key("↩"), .text("a"), .key("⌘S")])
+        strip.clear()
+        XCTAssertTrue(strip.tokens.isEmpty)
+    }
+
+    func testKeystrokesOnByDefaultAndOldOffIsNotCarriedOver() throws {
+        XCTAssertTrue(AppSettings().showsKeystrokes)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"showsKeystrokes": false}"#.utf8))
+        XCTAssertTrue(old.showsKeystrokes)
+        var s = AppSettings(); s.showsKeystrokes = false
+        XCTAssertFalse(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).showsKeystrokes)
+    }
+}
+
+@MainActor
+final class LegacyFolderTests: XCTestCase {
+    func testLegacyFolderMovesOnlyWhenNewOneIsMissing() throws {
+        let base = try makeTempDirectory()
+        let legacy = base.appendingPathComponent("QuickRecord/Recordings", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try Data([1]).write(to: legacy.appendingPathComponent("QuickRecord_old.mp4"))
+        let root = base.appendingPathComponent("CokacRecorder", isDirectory: true)
+
+        XCTAssertTrue(RecordingStore.migrateLegacyRoot(to: root))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("Recordings/QuickRecord_old.mp4").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("QuickRecord").path))
+        XCTAssertFalse(RecordingStore.migrateLegacyRoot(to: root), "nothing left to move")
+
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        XCTAssertEqual(store.items.map(\.fileName), ["QuickRecord_old.mp4"], "old recordings are adopted")
+    }
+}
+
+final class LocalizationTests: XCTestCase {
+    func testFirstSupportedPreferredLanguageWins() {
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["ko-KR", "en-US"]), .ko)
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["ja-JP"]), .ja)
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["zh-Hans-CN"]), .zhHans)
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["zh-CN"]), .zhHans)
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["fr-FR", "ja-JP", "en"]), .ja, "skips unsupported")
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["zh-Hant-TW", "ko"]), .ko, "Traditional Chinese is not offered")
+        XCTAssertEqual(AppLanguage.resolve(preferred: ["de-DE"]), .en, "fallback")
+        XCTAssertEqual(AppLanguage.resolve(preferred: []), .en)
+    }
+
+    func testTextFollowsCurrentLanguage() {
+        let saved = AppLanguage.current
+        defer { AppLanguage.current = saved }
+        for (lang, expected) in [(AppLanguage.ko, "녹화를 종료했습니다."), (.en, "Recording stopped."),
+                                 (.ja, "録画を終了しました。"), (.zhHans, "录制已停止。")] {
+            AppLanguage.current = lang
+            XCTAssertEqual(StopReason.user.userMessage, expected)
+        }
+    }
+}

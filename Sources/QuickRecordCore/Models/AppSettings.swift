@@ -1,0 +1,135 @@
+import Foundation
+
+public enum ResolutionPreset: String, Codable, CaseIterable, Sendable {
+    case original
+    case hd720
+    case fullHD1080
+    case uhd2160
+
+    public var title: String {
+        switch self {
+        case .original: return L(ko: "원본", en: "Original", ja: "オリジナル", zh: "原始尺寸")
+        case .hd720: return L(ko: "1280×720 이내", en: "Up to 1280×720", ja: "1280×720以内", zh: "不超过 1280×720")
+        case .fullHD1080: return L(ko: "1920×1080 이내", en: "Up to 1920×1080", ja: "1920×1080以内", zh: "不超过 1920×1080")
+        case .uhd2160: return L(ko: "3840×2160 이내", en: "Up to 3840×2160", ja: "3840×2160以内", zh: "不超过 3840×2160")
+        }
+    }
+
+    /// The bounding box as (long edge, short edge); nil for original.
+    public var boundingBox: (long: Int, short: Int)? {
+        switch self {
+        case .original: return nil
+        case .hd720: return (1280, 720)
+        case .fullHD1080: return (1920, 1080)
+        case .uhd2160: return (3840, 2160)
+        }
+    }
+}
+
+public struct AppSettings: Codable, Equatable, Sendable {
+    public static let supportedFrameRates = [15, 30, 60]
+    public static let gigabyte: Int64 = 1_000_000_000
+
+    public var hotkey: KeyCombo = .defaultToggle
+    public var resolution: ResolutionPreset = .fullHD1080
+    public var framesPerSecond: Int = 30
+    public var showsCursor: Bool = true
+    /// Click and drag indicator (a circle around the cursor while a button is down).
+    public var showsMouseClicks: Bool = true
+    /// Shows every key pressed while recording. On by default (the user's decision,
+    /// 2026-12-15), although it needs the Input Monitoring permission and puts what is
+    /// typed into the video; PRD 7 had asked not to require that permission by default.
+    public var showsKeystrokes: Bool = true
+    public var autoCopy: Bool = true
+    public var playsSound: Bool = true
+    public var showsNotification: Bool = true
+    /// Off by default: the elapsed time widens the menu bar item, and on a full menu
+    /// bar (notched MacBooks) macOS then hides the item, which looks like a quit.
+    public var showsElapsedTime: Bool = false
+    public var maxDurationSeconds: Int = 600
+    public var retentionDays: Int = 7
+    public var maxStorageBytes: Int64 = 5 * AppSettings.gigabyte
+    public var hasCompletedOnboarding: Bool = false
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case hotkey, resolution, framesPerSecond, showsCursor, showsMouseClicks, autoCopy, playsSound, showsNotification
+        // A new key, so a stored `true` from builds where it was the default is not carried over.
+        case showsElapsedTime = "showsElapsedTimeInMenuBar"
+        // A new key, so the `false` stored while the default was off is not carried over.
+        case showsKeystrokes = "showsKeystrokesV2"
+        case maxDurationSeconds, retentionDays, maxStorageBytes, hasCompletedOnboarding
+    }
+
+    /// Missing keys keep their defaults, so older saved settings still load.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        hotkey = try c.decodeIfPresent(KeyCombo.self, forKey: .hotkey) ?? d.hotkey
+        resolution = (try? c.decodeIfPresent(ResolutionPreset.self, forKey: .resolution)) ?? d.resolution
+        framesPerSecond = try c.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? d.framesPerSecond
+        showsCursor = try c.decodeIfPresent(Bool.self, forKey: .showsCursor) ?? d.showsCursor
+        showsMouseClicks = try c.decodeIfPresent(Bool.self, forKey: .showsMouseClicks) ?? d.showsMouseClicks
+        showsKeystrokes = try c.decodeIfPresent(Bool.self, forKey: .showsKeystrokes) ?? d.showsKeystrokes
+        autoCopy = try c.decodeIfPresent(Bool.self, forKey: .autoCopy) ?? d.autoCopy
+        playsSound = try c.decodeIfPresent(Bool.self, forKey: .playsSound) ?? d.playsSound
+        showsNotification = try c.decodeIfPresent(Bool.self, forKey: .showsNotification) ?? d.showsNotification
+        showsElapsedTime = try c.decodeIfPresent(Bool.self, forKey: .showsElapsedTime) ?? d.showsElapsedTime
+        maxDurationSeconds = try c.decodeIfPresent(Int.self, forKey: .maxDurationSeconds) ?? d.maxDurationSeconds
+        retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? d.retentionDays
+        maxStorageBytes = try c.decodeIfPresent(Int64.self, forKey: .maxStorageBytes) ?? d.maxStorageBytes
+        hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? d.hasCompletedOnboarding
+        self = sanitized()
+    }
+
+    /// Clamps values that came from an edited or corrupted file.
+    public func sanitized() -> AppSettings {
+        var s = self
+        if !AppSettings.supportedFrameRates.contains(s.framesPerSecond) { s.framesPerSecond = 30 }
+        s.maxDurationSeconds = min(max(s.maxDurationSeconds, 10), 60 * 60)
+        s.retentionDays = min(max(s.retentionDays, 1), 365)
+        s.maxStorageBytes = min(max(s.maxStorageBytes, AppSettings.gigabyte), 500 * AppSettings.gigabyte)
+        if s.hotkey.validate() != nil { s.hotkey = .defaultToggle }
+        return s
+    }
+
+    public var retentionPolicy: RetentionPolicy {
+        RetentionPolicy(maxAge: TimeInterval(retentionDays) * 86_400, maxTotalBytes: maxStorageBytes)
+    }
+}
+
+/// Settings saved as one JSON value in UserDefaults.
+public final class SettingsStore: @unchecked Sendable {
+    public static let key = "CokacRecorder.settings.v1"
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+    private var cached: AppSettings
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: SettingsStore.key),
+           let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            cached = decoded
+        } else {
+            cached = AppSettings()
+        }
+    }
+
+    public var settings: AppSettings {
+        lock.lock(); defer { lock.unlock() }
+        return cached
+    }
+
+    public func update(_ change: (inout AppSettings) -> Void) {
+        lock.lock()
+        var copy = cached
+        change(&copy)
+        copy = copy.sanitized()
+        cached = copy
+        lock.unlock()
+        if let data = try? JSONEncoder().encode(copy) {
+            defaults.set(data, forKey: SettingsStore.key)
+        }
+    }
+}
