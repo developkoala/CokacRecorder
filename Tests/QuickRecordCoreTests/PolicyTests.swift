@@ -257,7 +257,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.resolution, .fullHD1080)
         XCTAssertEqual(s.retentionDays, 7)
         XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
-        XCTAssertEqual(s.maxDurationSeconds, 600)
     }
 
     func testElapsedTimeIsOffAndOldKeyIsNotCarriedOver() throws {
@@ -279,11 +278,10 @@ final class SettingsTests: XCTestCase {
     }
 
     func testInvalidValuesAreSanitized() throws {
-        let json = #"{"framesPerSecond": 24, "resolution": "8k", "maxDurationSeconds": 1, "hotkey": {"keyCode": 15, "modifiers": 0}}"#
+        let json = #"{"framesPerSecond": 24, "resolution": "8k", "hotkey": {"keyCode": 15, "modifiers": 0}}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(s.framesPerSecond, 30)
         XCTAssertEqual(s.resolution, .fullHD1080)
-        XCTAssertEqual(s.maxDurationSeconds, 10)
         XCTAssertEqual(s.hotkey, .defaultToggle)
     }
 

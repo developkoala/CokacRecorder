@@ -267,14 +267,16 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.coordinator.phase, .idle)
     }
 
-    func testMaxDurationStopsAutomatically() async throws {
+    func testRecordingHasNoLengthLimit() async throws {
         let h = try Harness()
-        h.settings.maxDurationSeconds = 10
         h.coordinator.toggle()
         await h.waitForRecording()
-        h.clock.advance(11)
+        h.clock.advance(24 * 3600)                      // a day later
+        try await Task.sleep(nanoseconds: 100_000_000)  // several monitor ticks
+        XCTAssertTrue(h.coordinator.phase.isRecording, "only the user (or the system) stops a recording")
+        h.coordinator.toggle()
         await h.waitForPhase(.idle)
-        XCTAssertEqual(h.coordinator.feedback?.stopReason, .maxDurationReached)
+        XCTAssertEqual(h.coordinator.feedback?.stopReason, .user)
     }
 
     func testLowDiskWhileRecordingStops() async throws {
@@ -372,6 +374,21 @@ final class RecordingCoordinatorTests: XCTestCase {
         h.clock.advance(1)
         await h.recordOnce()
         XCTAssertNil(h.store.item(id: onClipboard.id), "removed once the clipboard moved on and grace passed")
+    }
+
+    func testAutoCleanupOffKeepsOldRecordingsAndNeverBlocks() async throws {
+        let h = try Harness()
+        h.settings.autoCleanup = false
+        h.settings.autoCopy = false
+        h.settings.maxStorageBytes = AppSettings.gigabyte
+        await h.recordOnce()
+        let old = try XCTUnwrap(h.store.items.first)
+        try rewriteSize(of: old, to: 2 * AppSettings.gigabyte, in: h)  // over the limit
+        h.clock.advance(30 * 86_400)                                     // and far past the period
+        await h.recordOnce()
+        XCTAssertEqual(h.coordinator.phase, .idle, "not refused for the storage limit")
+        XCTAssertNotNil(h.store.item(id: old.id), "nothing deleted automatically")
+        XCTAssertEqual(h.store.items.count, 2)
     }
 
     func testFiftyRepeatedRecordingsNeverOverlap() async throws {

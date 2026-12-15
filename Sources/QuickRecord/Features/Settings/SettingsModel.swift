@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import QuickRecordCore
+import ServiceManagement
 import SwiftUI
 
 /// State behind the settings and onboarding windows.
@@ -13,6 +14,11 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var recordingCount = 0
     @Published private(set) var hasPermission = false
     @Published private(set) var hasInputMonitoring = false
+    /// Read from macOS (SMAppService), never stored by the app, so it always matches
+    /// System Settings › General › Login Items.
+    @Published private(set) var launchAtLogin = false
+    @Published private(set) var launchAtLoginNeedsApproval = false
+    @Published private(set) var launchAtLoginError: String?
 
     static let inputMonitoringSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
 
@@ -62,6 +68,30 @@ final class SettingsModel: ObservableObject {
     /// Cheap check for polling: only ever turns the status on.
     func refreshPermission() {
         if permission.preflight { hasPermission = true }
+    }
+
+    func refreshLaunchAtLogin() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled || status == .requiresApproval
+        launchAtLoginNeedsApproval = status == .requiresApproval
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError = error.localizedDescription
+        }
+        refreshLaunchAtLogin()
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     func refreshInputMonitoring() {

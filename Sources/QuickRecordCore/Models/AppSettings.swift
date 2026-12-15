@@ -46,7 +46,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Off by default: the elapsed time widens the menu bar item, and on a full menu
     /// bar (notched MacBooks) macOS then hides the item, which looks like a quit.
     public var showsElapsedTime: Bool = false
-    public var maxDurationSeconds: Int = 600
+    /// Automatic cleanup (at launch, before and after each recording). When off nothing
+    /// is deleted automatically and the storage limit does not block recording.
+    public var autoCleanup: Bool = true
     public var retentionDays: Int = 7
     public var maxStorageBytes: Int64 = 5 * AppSettings.gigabyte
     public var hasCompletedOnboarding: Bool = false
@@ -59,7 +61,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case showsElapsedTime = "showsElapsedTimeInMenuBar"
         // A new key, so the `false` stored while the default was off is not carried over.
         case showsKeystrokes = "showsKeystrokesV2"
-        case maxDurationSeconds, retentionDays, maxStorageBytes, hasCompletedOnboarding
+        case autoCleanup, retentionDays, maxStorageBytes, hasCompletedOnboarding
     }
 
     /// Missing keys keep their defaults, so older saved settings still load.
@@ -76,7 +78,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         playsSound = try c.decodeIfPresent(Bool.self, forKey: .playsSound) ?? d.playsSound
         showsNotification = try c.decodeIfPresent(Bool.self, forKey: .showsNotification) ?? d.showsNotification
         showsElapsedTime = try c.decodeIfPresent(Bool.self, forKey: .showsElapsedTime) ?? d.showsElapsedTime
-        maxDurationSeconds = try c.decodeIfPresent(Int.self, forKey: .maxDurationSeconds) ?? d.maxDurationSeconds
+        autoCleanup = try c.decodeIfPresent(Bool.self, forKey: .autoCleanup) ?? d.autoCleanup
         retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? d.retentionDays
         maxStorageBytes = try c.decodeIfPresent(Int64.self, forKey: .maxStorageBytes) ?? d.maxStorageBytes
         hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? d.hasCompletedOnboarding
@@ -87,7 +89,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public func sanitized() -> AppSettings {
         var s = self
         if !AppSettings.supportedFrameRates.contains(s.framesPerSecond) { s.framesPerSecond = 30 }
-        s.maxDurationSeconds = min(max(s.maxDurationSeconds, 10), 60 * 60)
         s.retentionDays = min(max(s.retentionDays, 1), 365)
         s.maxStorageBytes = min(max(s.maxStorageBytes, AppSettings.gigabyte), 500 * AppSettings.gigabyte)
         if s.hotkey.validate() != nil { s.hotkey = .defaultToggle }

@@ -52,6 +52,36 @@ private struct GeneralSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Section(L(ko: "시작", en: "Startup", ja: "起動", zh: "启动")) {
+                Toggle(L(ko: "로그인 시 자동 실행", en: "Open at login", ja: "ログイン時に起動", zh: "登录时打开"), isOn: Binding(
+                    get: { model.launchAtLogin },
+                    set: { model.setLaunchAtLogin($0) }
+                ))
+                Text(L(ko: "Mac을 켜거나 다시 시작해 로그인하면 CokacRecorder가 메뉴바에 자동으로 나타납니다. 시스템 설정 › 일반 › 로그인 항목에서도 켜고 끌 수 있습니다.",
+                       en: "CokacRecorder appears in the menu bar by itself when you log in after starting or restarting the Mac. You can also turn this on or off in System Settings › General › Login Items.",
+                       ja: "Macを起動または再起動してログインすると、CokacRecorderが自動でメニューバーに表示されます。システム設定 › 一般 › ログイン項目でもオン/オフできます。",
+                       zh: "开机或重启 Mac 并登录后，CokacRecorder 会自动出现在菜单栏。也可以在“系统设置 › 通用 › 登录项”中开启或关闭。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.launchAtLoginNeedsApproval {
+                    HStack {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text(L(ko: "시스템 설정에서 허용해야 합니다", en: "Needs your approval in System Settings", ja: "システム設定での許可が必要です", zh: "需要在系统设置中允许"))
+                        Spacer()
+                        Button(L(ko: "로그인 항목 열기", en: "Open Login Items", ja: "ログイン項目を開く", zh: "打开登录项")) {
+                            model.openLoginItemsSettings()
+                        }
+                    }
+                }
+                if let error = model.launchAtLoginError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Section(L(ko: "권한", en: "Permissions", ja: "許可", zh: "权限")) {
                 HStack {
                     Image(systemName: model.hasPermission ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -64,7 +94,10 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { model.probePermission() }
+        .onAppear {
+            model.probePermission()
+            model.refreshLaunchAtLogin()
+        }
     }
 }
 
@@ -132,9 +165,6 @@ private struct RecordingSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker(L(ko: "최대 녹화 시간", en: "Maximum length", ja: "最大録画時間", zh: "最长录制时间"), selection: model.binding(\.maxDurationSeconds)) {
-                    ForEach([60, 180, 300, 600, 900, 1800, 3600], id: \.self) { Text(L(ko: "\($0 / 60)분", en: "\($0 / 60) min", ja: "\($0 / 60)分", zh: "\($0 / 60) 分钟")).tag($0) }
-                }
             }
             Section(L(ko: "키 입력", en: "Keystrokes", ja: "キー入力", zh: "按键")) {
                 Toggle(L(ko: "키 입력 표시", en: "Show keystrokes", ja: "キー入力を表示", zh: "显示按键"), isOn: Binding(
@@ -185,14 +215,26 @@ private struct StorageSettings: View {
                 LabeledContent(L(ko: "사용 중", en: "In use", ja: "使用中", zh: "已用"), value: L(ko: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount)개", en: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount) recordings", ja: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount)件", zh: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount) 个"))
             }
             Section(L(ko: "자동 정리", en: "Automatic cleanup", ja: "自動整理", zh: "自动清理")) {
+                Toggle(L(ko: "자동 정리 사용", en: "Clean up automatically", ja: "自動整理を使う", zh: "自动清理"), isOn: model.binding(\.autoCleanup))
+                if !model.settings.autoCleanup {
+                    Text(L(ko: "꺼 두면 영상을 자동으로 삭제하지 않고, 최대 용량을 넘어도 녹화를 막지 않습니다. 필요할 때 ‘지금 정리’로 직접 정리할 수 있습니다.",
+                           en: "When off, no recording is deleted automatically and the maximum size never blocks recording. Use ‘Clean Up Now’ whenever you want to tidy up.",
+                           ja: "オフにすると録画を自動で削除せず、最大容量を超えても録画を止めません。必要なときに「今すぐ整理」で手動整理できます。",
+                           zh: "关闭后不会自动删除录制，超过最大容量也不会阻止录制。需要时可用“立即清理”手动清理。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker(L(ko: "보관 기간", en: "Keep for", ja: "保存期間", zh: "保留时间"), selection: model.binding(\.retentionDays)) {
                     ForEach([1, 3, 7, 14, 30, 90], id: \.self) { Text(L(ko: "\($0)일", en: "\($0) days", ja: "\($0)日", zh: "\($0) 天")).tag($0) }
                 }
+                .disabled(!model.settings.autoCleanup)
                 Picker(L(ko: "최대 용량", en: "Maximum size", ja: "最大容量", zh: "最大容量"), selection: model.binding(\.maxStorageBytes)) {
                     ForEach([1, 2, 5, 10, 20, 50] as [Int64], id: \.self) { gb in
                         Text("\(gb) GB").tag(gb * AppSettings.gigabyte)
                     }
                 }
+                .disabled(!model.settings.autoCleanup)
                 Text(L(ko: "기간이 지나거나 용량을 넘으면 오래된 영상부터 삭제합니다. 고정한 영상, 지금 클립보드에 있는 영상, 1시간 안에 복사한 영상은 삭제하지 않습니다.", en: "Recordings past the period or over the size limit are deleted, oldest first. Pinned recordings, the one on the clipboard and any copied within the last hour are kept.", ja: "期間を過ぎたり容量を超えたりすると、古い録画から削除します。固定した録画、現在クリップボードにある録画、1時間以内にコピーした録画は削除しません。", zh: "超过保留时间或容量上限时，从最旧的录制开始删除。已固定的录制、当前在剪贴板中的录制以及一小时内复制过的录制不会被删除。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)

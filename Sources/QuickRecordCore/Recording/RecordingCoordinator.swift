@@ -160,9 +160,11 @@ public final class RecordingCoordinator {
             return fail(.permissionDenied)
         }
 
-        let plan = applyRetention(policy: settings.retentionPolicy)
-        if !plan.isWithinLimit {
-            return fail(.storageLimitExceeded(usedBytes: plan.remainingBytes, limitBytes: settings.maxStorageBytes))
+        if settings.autoCleanup {
+            let plan = applyRetention(policy: settings.retentionPolicy)
+            if !plan.isWithinLimit {
+                return fail(.storageLimitExceeded(usedBytes: plan.remainingBytes, limitBytes: settings.maxStorageBytes))
+            }
         }
         if let free = disk.availableBytes(for: store.rootDirectory), free < timing.minimumFreeBytesToStart {
             return fail(.insufficientDiskSpace(availableBytes: free, requiredBytes: timing.minimumFreeBytesToStart))
@@ -228,21 +230,19 @@ public final class RecordingCoordinator {
         active = Active(info: info, handle: handle, url: url)
         phase = .recording(info)
         onEvent?(.recordingStarted(info))
-        startMonitor(sessionID: sessionID, maxDuration: TimeInterval(settings.maxDurationSeconds))
+        startMonitor(sessionID: sessionID)
     }
 
-    private func startMonitor(sessionID: UUID, maxDuration: TimeInterval) {
+    /// Watches free disk space while recording. There is no length limit: a recording
+    /// runs until the user stops it (or the system does).
+    private func startMonitor(sessionID: UUID) {
         monitorTask?.cancel()
         let interval = timing.monitorInterval
         monitorTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 guard let self, !Task.isCancelled else { return }
-                guard let active = self.active, active.info.id == sessionID, self.phase.isRecording else { return }
-                if self.now().timeIntervalSince(active.info.startedAt) >= maxDuration {
-                    self.requestStop(.maxDurationReached)
-                    return
-                }
+                guard self.active?.info.id == sessionID, self.phase.isRecording else { return }
                 if let free = self.disk.availableBytes(for: self.store.rootDirectory),
                    free < self.timing.minimumFreeBytesWhileRecording {
                     self.requestStop(.lowDiskSpace)
@@ -324,7 +324,9 @@ public final class RecordingCoordinator {
         } else {
             kind = .savedOnly
         }
-        applyRetention(policy: settings.retentionPolicy, alsoProtect: [item.id])
+        if settings.autoCleanup {
+            applyRetention(policy: settings.retentionPolicy, alsoProtect: [item.id])
+        }
 
         let completion = CompletionFeedback(kind: kind, item: store.item(id: item.id) ?? item, stopReason: reason)
         phase = .idle

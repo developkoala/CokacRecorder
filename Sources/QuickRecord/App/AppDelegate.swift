@@ -137,7 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             guard let self else { return }
             await self.coordinator.recoverInterruptedRecordings()
-            self.coordinator.applyRetention(policy: settingsStore.settings.retentionPolicy)
+            if settingsStore.settings.autoCleanup {
+                self.coordinator.applyRetention(policy: settingsStore.settings.retentionPolicy)
+            }
         }
 
         if !settingsStore.settings.hasCompletedOnboarding {

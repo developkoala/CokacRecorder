@@ -50,7 +50,6 @@ public struct RecordingSessionInfo: Equatable, Sendable {
 /// Why a recording stopped.
 public enum StopReason: Equatable, Sendable {
     case user
-    case maxDurationReached
     case lowDiskSpace
     case displayDisconnected
     case systemSleep
@@ -64,7 +63,6 @@ public enum StopReason: Equatable, Sendable {
     public var userMessage: String {
         switch self {
         case .user: return L(ko: "녹화를 종료했습니다.", en: "Recording stopped.", ja: "録画を終了しました。", zh: "录制已停止。")
-        case .maxDurationReached: return L(ko: "최대 녹화 시간에 도달해 녹화를 종료했습니다.", en: "Recording stopped at the maximum length.", ja: "最大録画時間に達したため録画を終了しました。", zh: "已达到最长录制时间，录制已停止。")
         case .lowDiskSpace: return L(ko: "디스크 여유 공간이 부족해 녹화를 종료했습니다.", en: "Recording stopped because the disk is almost full.", ja: "ディスクの空き容量が不足したため録画を終了しました。", zh: "磁盘空间不足，录制已停止。")
         case .displayDisconnected: return L(ko: "녹화 중인 모니터가 분리되어 녹화를 종료했습니다.", en: "Recording stopped because the display was disconnected.", ja: "録画中のディスプレイが外されたため録画を終了しました。", zh: "正在录制的显示器已断开，录制已停止。")
         case .systemSleep: return L(ko: "시스템이 잠자기 상태로 전환되어 녹화를 종료했습니다.", en: "Recording stopped because the Mac went to sleep.", ja: "Macがスリープしたため録画を終了しました。", zh: "Mac 进入睡眠，录制已停止。")
