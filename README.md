@@ -15,7 +15,7 @@ QuickRecord/
 ├── project.yml                   # XcodeGen 스펙 → CokacRecorder.xcodeproj
 ├── scripts/
 │   ├── build-app.sh              # SwiftPM으로 CokacRecorder.app 생성 및 서명
-│   ├── make-dmg.sh               # Developer ID 서명, DMG, 공증
+│   ├── make-dmg.sh               # Developer ID 서명, DMG, 공증, 다운로드 페이지 반영, 배포 커밋
 │   └── signing.env.example       # 로컬 서명 설정 예시 (signing.env는 git 제외)
 ├── Sources/
 │   ├── QuickRecordCore/          # Foundation만 사용 (macOS·Linux에서 빌드/테스트)
@@ -54,10 +54,9 @@ open build/CokacRecorder.app
 
 앱은 반드시 `open`(또는 Finder)으로 실행하세요. `build/CokacRecorder.app/Contents/MacOS/CokacRecorder`를 터미널에서 직접 실행하면, macOS가 화면 녹화 권한을 CokacRecorder가 아니라 터미널 앱(iTerm, Terminal) 기준으로 확인합니다. 그러면 권한 목록에 CokacRecorder가 나타나지 않습니다.
 
-개발 중에는 고정된 서명을 쓰는 것이 좋습니다. 화면 녹화 권한은 코드 서명에 묶이는데, ad-hoc 서명은 빌드할 때마다 바뀌어서 권한을 매번 다시 요청합니다. 인증서 이름은 git이 무시하는 `scripts/signing.env`에 한 번 적어 두면 스크립트들이 읽습니다(`scripts/signing.env.example` 참고, 만드는 방법은 `BUILD_AND_RELEASE.txt` 0번).
+개발 중에는 고정된 서명을 쓰는 것이 좋습니다. 화면 녹화 권한은 코드 서명에 묶이는데, ad-hoc 서명은 빌드할 때마다 바뀌어서 권한을 매번 다시 요청합니다. 인증서 이름은 git이 무시하는 `scripts/signing.env`에서 스크립트들이 읽습니다. 이 파일은 `scripts/make-dmg.sh`를 처음 실행할 때 키체인에서 찾은 값으로 자동으로 만들어지며, 직접 만들어도 됩니다(`scripts/signing.env.example` 참고, 인증서 만드는 방법은 `BUILD_AND_RELEASE.txt` 0번).
 
 ```bash
-cp scripts/signing.env.example scripts/signing.env   # SIGN_IDENTITY, NOTARY_PROFILE 입력
 scripts/run.sh      # 종료 → 빌드 → 앱 등록 → (ad-hoc이면 권한 초기화) → 실행
 ```
 
@@ -76,15 +75,16 @@ open CokacRecorder.xcodeproj                  # Signing & Capabilities에서 Tea
 ### 배포 (PRD 11 4단계)
 
 ```bash
-xcrun notarytool store-credentials cokacrecorder-notary --apple-id <Apple ID> --team-id <TEAMID>   # 한 번만
-scripts/make-dmg.sh      # scripts/signing.env의 SIGN_IDENTITY, NOTARY_PROFILE 사용
+scripts/make-dmg.sh
 ```
+
+서명과 공증 준비는 `scripts/ensure-signing.sh`가 알아서 합니다. 키체인에서 Developer ID Application 인증서를 찾고, 공증 프로필 `cokacrecorder-notary`가 없으면 처음 한 번 Apple ID와 앱 암호를 물어 저장합니다. 찾은 값은 `scripts/signing.env`에 적어 둡니다.
 
 유니버설 바이너리(arm64 + x86_64)로 빌드하고 Hardened Runtime을 켠 뒤 DMG로 묶어 공증합니다. 번들 ID `com.cokac.CokacRecorder`는 임시값이므로 `Info.plist`와 `project.yml`에서 함께 바꾸세요.
 
 ## 다운로드 페이지 (GitHub Pages)
 
-https://kstost.github.io/CokacRecorder/ — 저장소 최상위의 `index.html`(한 파일, 외부 리소스 없음, 한국어·영어·일본어·중국어 자동 선택), `assets/`, `downloads/`가 다운로드 페이지입니다. GitHub Pages가 `main` 브랜치의 최상위를 서비스하고, `.nojekyll`이 README 자동 변환을 끕니다. 배포할 DMG는 버전 없는 이름 `downloads/CokacRecorder.dmg`로 두고, 버전·크기·SHA-256은 `downloads/release.json`에 있어 페이지가 읽어 표시합니다. 둘 다 `scripts/make-dmg.sh`가 써서, 배포할 때 `index.html`은 고치지 않습니다(`BUILD_AND_RELEASE.txt` 2-(5)).
+https://kstost.github.io/CokacRecorder/ — 저장소 최상위의 `index.html`(한 파일, 외부 리소스 없음, 한국어·영어·일본어·중국어 자동 선택), `assets/`, `downloads/`가 다운로드 페이지입니다. GitHub Pages가 `main` 브랜치의 최상위를 서비스하고, `.nojekyll`이 README 자동 변환을 끕니다. 배포할 DMG는 버전 없는 이름 `downloads/CokacRecorder.dmg`로 두고, 버전·크기·SHA-256은 `downloads/release.json`에 있어 페이지가 읽어 표시합니다. 둘 다 `scripts/make-dmg.sh`가 쓰고 `Release <버전> (build <빌드>)`로 커밋까지 하므로, 배포할 때 `index.html`은 고치지 않고 `git push`만 하면 됩니다(`BUILD_AND_RELEASE.txt` 2-(5), 2-(6)).
 
 ## 언어
 

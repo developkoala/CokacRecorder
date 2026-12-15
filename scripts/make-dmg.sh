@@ -11,26 +11,39 @@
 #      version is newer than the one in downloads/release.json;
 #   2. runs the tests;
 #   3. builds the app (universal), signs, makes the DMG, notarizes and staples it;
-#   4. copies the DMG to downloads/CokacRecorder.dmg and writes downloads/release.json.
+#   4. copies the DMG to downloads/CokacRecorder.dmg and writes downloads/release.json;
+#   5. commits the release (Info.plist, project.yml, downloads/ only; nothing else that is
+#      staged or changed goes in). Only `git push` is left to do.
+#   NO_COMMIT=1 scripts/make-dmg.sh           # stop before the commit
 # The page (index.html) links to the DMG name without a version and reads the version,
 # size and SHA-256 from release.json, so a release never changes index.html.
 #
-# SIGN_IDENTITY (a Developer ID Application certificate) and NOTARY_PROFILE come from
-# scripts/signing.env (git-ignored; copy scripts/signing.env.example) or the command line.
-# Create the notary profile once with:
-#   xcrun notarytool store-credentials cokacrecorder-notary --apple-id <Apple ID> --team-id <TEAMID>
+# Signing needs no setup: scripts/ensure-signing.sh finds the Developer ID Application
+# certificate in the keychain, saves the notary profile the first time (asking for the
+# Apple ID and an app-specific password), and writes both to scripts/signing.env.
+# SIGN_IDENTITY and NOTARY_PROFILE on the command line or in that file are used if they work.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/signing.sh
-
-: "${SIGN_IDENTITY:?Set SIGN_IDENTITY in scripts/signing.env (see scripts/signing.env.example)}"
-: "${NOTARY_PROFILE:?Set NOTARY_PROFILE in scripts/signing.env (see scripts/signing.env.example)}"
+source scripts/ensure-signing.sh
 
 PLIST=Sources/QuickRecord/Resources/Info.plist
 PAGE_DMG=downloads/CokacRecorder.dmg
 PAGE_INFO=downloads/release.json
 
 fail() { echo "error: $*" >&2; exit 1; }
+
+RELEASE_PATHS=("$PLIST" project.yml downloads)
+
+# ---- 0. Git can commit, checked before anything slow ----
+if [[ "${NO_COMMIT:-0}" != "1" ]]; then
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "not a git repository (or set NO_COMMIT=1)"
+  git var GIT_AUTHOR_IDENT >/dev/null 2>&1 ||
+    fail "git has no author name and email; set them with git config user.name / user.email (or set NO_COMMIT=1)"
+  if git rev-parse -q --verify MERGE_HEAD >/dev/null || [[ -d "$(git rev-parse --git-path rebase-merge)" || -d "$(git rev-parse --git-path rebase-apply)" ]]; then
+    fail "a merge or rebase is in progress; finish it first (or set NO_COMMIT=1)"
+  fi
+fi
 
 # ---- 1. Version check, before anything slow ----
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
@@ -109,7 +122,22 @@ find downloads -maxdepth 1 -name 'CokacRecorder-*.dmg' -print -delete
 
 echo
 echo "Download page updated: $PAGE_DMG and $PAGE_INFO ($VERSION, build $BUILD, $BYTES bytes)"
-echo "Next:"
-echo "  git add $PLIST project.yml downloads"
-echo "  git commit -m \"Release $VERSION (build $BUILD)\""
-echo "  git push"
+
+# ---- 5. Commit the release ----
+if [[ "${NO_COMMIT:-0}" == "1" ]]; then
+  echo "Not committed (NO_COMMIT=1). Next:"
+  echo "  git add ${RELEASE_PATHS[*]}"
+  echo "  git commit -m \"Release $VERSION (build $BUILD)\""
+  echo "  git push"
+  exit 0
+fi
+# Stage only the release files (new, changed and removed), then commit only those paths,
+# so other work in progress, staged or not, stays out of the release commit.
+git add -A -- "${RELEASE_PATHS[@]}"
+if git diff --cached --quiet -- "${RELEASE_PATHS[@]}"; then
+  echo "Nothing to commit: the release files are already committed."
+else
+  git commit -q -m "Release $VERSION (build $BUILD)" -- "${RELEASE_PATHS[@]}"
+  echo "Committed $(git log -1 --format='%h %s') on $(git rev-parse --abbrev-ref HEAD)"
+fi
+echo "Next: git push"
