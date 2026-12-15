@@ -82,6 +82,10 @@ scripts/make-dmg.sh      # scripts/signing.env의 SIGN_IDENTITY, NOTARY_PROFILE 
 
 유니버설 바이너리(arm64 + x86_64)로 빌드하고 Hardened Runtime을 켠 뒤 DMG로 묶어 공증합니다. 번들 ID `com.cokac.CokacRecorder`는 임시값이므로 `Info.plist`와 `project.yml`에서 함께 바꾸세요.
 
+## 다운로드 페이지 (GitHub Pages)
+
+https://kstost.github.io/CokacRecorder/ — 저장소 최상위의 `index.html`(한 파일, 외부 리소스 없음, 한국어·영어·일본어·중국어 자동 선택), `assets/`, `downloads/`가 다운로드 페이지입니다. GitHub Pages가 `main` 브랜치의 최상위를 서비스하고, `.nojekyll`이 README 자동 변환을 끕니다. 배포할 DMG는 `downloads/`에 두고, 버전·크기·SHA-256은 `index.html`의 `RELEASE` 블록에 적습니다(순서는 `BUILD_AND_RELEASE.txt` 2-(5)).
+
 ## 언어
 
 UI는 한국어, 영어, 일본어, 중국어(간체)로 표시됩니다. 앱이 시작될 때 macOS의 선호 언어 목록(시스템 설정 › 일반 › 언어 및 지역, 앱별 언어 포함)에서 지원하는 첫 언어를 고르고, 없으면 영어를 씁니다. 문구는 `L(ko:en:ja:zh:)`로 코드 안에 언어별로 함께 적혀 있습니다(`Sources/QuickRecordCore/Models/Localization.swift`).

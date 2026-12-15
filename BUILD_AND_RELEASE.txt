@@ -143,10 +143,31 @@ https://developer.apple.com/account 에 로그인합니다.
     정상입니다. 그다음 화면 녹화(녹화 시작 시)와 입력 모니터링(키 입력 표시가 켜져 있을 때)
     권한을 허용합니다.
 
-(5) 버전 변경 커밋
-      git add Sources/QuickRecord/Resources/Info.plist
+(5) 다운로드 페이지(GitHub Pages)에 올리기
+    페이지는 저장소 최상위의 index.html, assets/, downloads/ 이고, GitHub Pages가 main 브랜치의
+    최상위(/ (root))를 그대로 서비스합니다(.nojekyll 이 README 자동 변환을 끕니다).
+      a. 새 DMG를 downloads/ 로 복사하고, 이전 버전 DMG는 지웁니다.
+           cp build/CokacRecorder-<버전>.dmg downloads/
+           git rm downloads/CokacRecorder-<이전 버전>.dmg
+         (지운 파일도 git 이력에는 남습니다. 저장소가 커지지 않게 최신 DMG 하나만 둡니다.)
+      b. 크기와 SHA-256 확인:
+           stat -f %z build/CokacRecorder-<버전>.dmg
+           shasum -a 256 build/CokacRecorder-<버전>.dmg
+      c. index.html 의 RELEASE 블록(스크립트 맨 위)을 고칩니다.
+           version: "<버전>",
+           file: "downloads/CokacRecorder-<버전>.dmg",
+           bytes: <b의 크기>,
+           sha256: "<b의 SHA-256>",
+
+(6) 커밋하고 올리기
+      git add Sources/QuickRecord/Resources/Info.plist project.yml index.html downloads
       git commit -m "Release <버전>"
-    DMG 파일 자체는 build/ 안에 있어 커밋되지 않습니다.
+      git push
+    push하면 몇 분 안에 페이지가 새 버전으로 바뀝니다.
+
+    처음 한 번만: GitHub 저장소 › Settings › Pages › Build and deployment
+      Source: "Deploy from a branch", Branch: "main", 폴더: "/ (root)" › Save
+    페이지 주소: https://kstost.github.io/CokacRecorder/
 
 
 ============================================================

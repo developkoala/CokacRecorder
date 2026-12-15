@@ -6,3 +6,5 @@ DerivedData/
 .DS_Store
 # Local signing settings (certificate name, Team ID): never commit
 scripts/signing.env
+# Local copies of release files; the published DMG lives in downloads/
+dist/

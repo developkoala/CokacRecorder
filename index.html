@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CokacRecorder — screen recording as simple as copying a screenshot</title>
+<meta name="description" content="A macOS menu bar app: press ⌃⌥⌘R to record the screen, press it again and the MP4 is on your clipboard, ready to paste.">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:title" content="CokacRecorder">
+<meta property="og:description" content="Press ⌃⌥⌘R to record the screen. Press it again and the MP4 is on your clipboard.">
+<meta property="og:image" content="assets/icon-512.png">
+<style>
+  :root {
+    --bg: #0d0b1a;
+    --bg-2: #15122a;
+    --card: rgba(255, 255, 255, 0.04);
+    --line: rgba(255, 255, 255, 0.09);
+    --text: #f2f0fa;
+    --muted: #a9a3c4;
+    --accent: #7c4dff;
+    --accent-2: #b14dff;
+    --rec: #ff3b30;
+    --radius: 16px;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f7f6fc;
+      --bg-2: #efecfa;
+      --card: #ffffff;
+      --line: rgba(30, 20, 80, 0.1);
+      --text: #17132e;
+      --muted: #5d577a;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Hiragino Sans", "PingFang SC", "Segoe UI", "Noto Sans", sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, rgba(124, 77, 255, 0.28), transparent 70%), var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  .langs { display: flex; gap: 4px; }
+  .langs button {
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    padding: 4px 10px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+
+  .hero { text-align: center; padding: 48px 0 56px; }
+  .hero img.icon { width: 148px; height: 148px; filter: drop-shadow(0 18px 40px rgba(124, 77, 255, 0.45)); }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; margin: 20px 0 12px; letter-spacing: -0.02em; }
+  .hero .tagline { font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); margin: 0 auto 32px; max-width: 680px; }
+  kbd {
+    font-family: inherit; font-weight: 600; font-size: 0.95em;
+    padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--card); white-space: nowrap;
+  }
+  .download {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff; text-decoration: none; font-weight: 700; font-size: 18px;
+    padding: 16px 28px; border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(124, 77, 255, 0.4);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .download:hover { transform: translateY(-1px); box-shadow: 0 16px 36px rgba(124, 77, 255, 0.5); }
+  .download svg { width: 22px; height: 22px; }
+  .meta { margin-top: 14px; color: var(--muted); font-size: 14px; }
+  .meta span + span::before { content: " · "; }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  section h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 8px; letter-spacing: -0.01em; }
+  section .lead { color: var(--muted); margin: 0 0 32px; max-width: 720px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: step; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 700; margin-bottom: 12px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 18px; }
+  .step p { margin: 0; color: var(--muted); }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feature { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .feature .ico { font-size: 22px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: rgba(124, 77, 255, 0.16); margin-bottom: 12px; }
+  .feature h3 { margin: 0 0 6px; font-size: 17px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .panel h3 { margin: 0 0 12px; }
+  .panel ol, .panel ul { margin: 0; padding-left: 20px; }
+  .panel li { margin: 6px 0; }
+  .panel li span.note { color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+  footer code { font-size: 12px; word-break: break-all; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+  @media (max-width: 820px) {
+    .steps, .features, .install { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .download { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./"><img src="assets/favicon-64.png" alt=""><span>CokacRecorder</span></a>
+    <nav class="langs" aria-label="Language">
+      <button data-lang="ko">한국어</button>
+      <button data-lang="en">English</button>
+      <button data-lang="ja">日本語</button>
+      <button data-lang="zh">中文</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <img class="icon" src="assets/icon-512.png" alt="CokacRecorder icon" width="148" height="148">
+      <h1>CokacRecorder</h1>
+      <p class="tagline" data-i18n-html="tagline"></p>
+      <a class="download" id="download" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span data-i18n="download"></span>
+      </a>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <section>
+      <h2 data-i18n="howTitle"></h2>
+      <p class="lead" data-i18n="howLead"></p>
+      <div class="steps">
+        <div class="step"><h3 data-i18n-html="step1T"></h3><p data-i18n="step1D"></p></div>
+        <div class="step"><h3 data-i18n="step2T"></h3><p data-i18n="step2D"></p></div>
+        <div class="step"><h3 data-i18n-html="step3T"></h3><p data-i18n="step3D"></p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-i18n="featTitle"></h2>
+      <p class="lead" data-i18n="featLead"></p>
+      <div class="features" id="features"></div>
+    </section>
+
+    <section>
+      <h2 data-i18n="installTitle"></h2>
+      <p class="lead" data-i18n="installLead"></p>
+      <div class="install">
+        <div class="panel">
+          <h3 data-i18n="installStepsT"></h3>
+          <ol id="installSteps"></ol>
+        </div>
+        <div class="panel">
+          <h3 data-i18n="permsT"></h3>
+          <ul id="perms"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-i18n="privacyTitle"></h2>
+      <div class="install">
+        <div class="panel"><ul id="privacy"></ul></div>
+        <div class="panel"><h3 data-i18n="reqT"></h3><ul id="reqs"></ul></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="row">
+      <div><span id="footVersion"></span> · <a id="repoLink" href="#" hidden>GitHub</a></div>
+      <div>SHA-256 <code id="sha"></code></div>
+    </div>
+  </footer>
+</div>
+
+<script>
+// ---- Release info: update these when publishing a new DMG (see BUILD_AND_RELEASE.txt) ----
+const RELEASE = {
+  version: "0.2.0",
+  file: "downloads/CokacRecorder-0.2.0.dmg",
+  bytes: 2698836,
+  sha256: "68cac63c79e6297870957da3da7a442ac5ab75f4a8a13f96bf5d85387ddec2d0",
+};
+
+const T = {
+  ko: {
+    tagline: "화면 녹화를 스크린샷 복사만큼 간단하게.<br><kbd>⌃⌥⌘R</kbd>로 녹화하고, 한 번 더 누르면 MP4가 클립보드에. 바로 <kbd>⌘V</kbd>.",
+    download: "macOS용 다운로드",
+    metaVersion: v => `버전 ${v}`, metaReq: "macOS 15 이상", metaArch: "Apple Silicon · Intel", metaNotarized: "Apple 공증 완료",
+    howTitle: "사용법은 세 단계", howLead: "녹화 화면을 열거나 영역을 고르거나 파일을 찾을 필요가 없습니다.",
+    step1T: "<kbd>⌃⌥⌘R</kbd> 누르기", step1D: "어느 앱을 쓰든 마우스가 있는 화면의 녹화가 시작됩니다. 메뉴바 아이콘이 빨갛게 바뀝니다.",
+    step2T: "보여 줄 것을 그대로 재현", step2D: "버그, 애니메이션, 조작 순서를 평소처럼 보여 주면 됩니다. 클릭과 키 입력이 영상에 표시됩니다.",
+    step3T: "다시 <kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4가 검증된 뒤 파일로 클립보드에 복사됩니다. AI 도구나 메신저에 바로 붙여 넣으세요.",
+    featTitle: "기능", featLead: "개발자, 디자이너, QA가 화면을 짧은 영상으로 주고받는 데 필요한 것만 담았습니다.",
+    features: [
+      ["⌨️", "전역 단축키 하나", "같은 단축키로 시작하고 끝냅니다. 단축키는 설정에서 바꿀 수 있습니다."],
+      ["📋", "파일로 클립보드 복사", "경로 문자열이 아니라 MP4 파일 자체가 복사되어 ⌘V로 첨부됩니다. 녹화에 실패하면 클립보드를 건드리지 않습니다."],
+      ["🖱️", "클릭·드래그 표시", "누른 위치에 원과 링, 드래그 경로, Click · Drag · Drop 글자가 영상에 남습니다. 어떤 배경에서도 보이는 두 겹 테두리입니다."],
+      ["🔤", "키 입력 표시", "누른 키와 단축키를 화면 아래에 보여 줍니다. 비밀번호 입력란의 키는 macOS가 넘겨주지 않아 표시되지 않습니다."],
+      ["🔊", "시스템 소리 · 마이크", "앱과 브라우저 소리를 함께 녹음합니다. 마이크는 원할 때만 켭니다."],
+      ["🎞️", "HEVC 또는 H.264", "기본은 용량이 작은 HEVC, 호환성이 필요하면 H.264. 해상도와 프레임 레이트도 고를 수 있습니다."],
+      ["🖥️", "여러 모니터", "녹화를 시작할 때 마우스가 있는 모니터를 녹화합니다. Retina와 세로 모니터도 비율 그대로."],
+      ["🧹", "자동 정리", "기간과 용량 기준으로 오래된 영상을 정리합니다. 고정한 영상과 클립보드에 있는 영상은 지우지 않습니다. 끌 수도 있습니다."],
+      ["🌐", "4개 언어", "한국어, English, 日本語, 中文. macOS 언어를 따라 자동으로 바뀝니다."],
+    ],
+    installTitle: "설치", installLead: "Developer ID로 서명하고 Apple 공증을 받은 앱이라, 다운로드해서 바로 열 수 있습니다.",
+    installStepsT: "설치 순서",
+    installSteps: [
+      "DMG를 열고 <b>CokacRecorder</b>를 <b>Applications</b> 폴더로 끌어다 놓습니다.",
+      "Applications에서 CokacRecorder를 엽니다. <span class=\"note\">처음 열 때 ‘인터넷에서 다운로드한 앱’ 확인 창이 한 번 뜹니다.</span>",
+      "메뉴바의 아이콘에서 <b>녹화 시작</b>을 누르고, 권한을 허용합니다.",
+      "<span class=\"note\">업데이트할 때는 메뉴에서 CokacRecorder를 먼저 종료한 뒤 교체하세요.</span>",
+    ],
+    permsT: "필요한 권한",
+    perms: [
+      "<b>화면 및 시스템 오디오 녹음</b> — 화면과 시스템 소리 녹화에 필요합니다. 허용한 뒤 ‘종료 후 다시 열기’를 누르세요.",
+      "<b>입력 모니터링</b> — 키 입력 표시를 켰을 때만 필요합니다.",
+      "<b>마이크</b> — 마이크 녹음을 켰을 때만 필요합니다.",
+      "<span class=\"note\">단축키는 손쉬운 사용 권한 없이 동작합니다.</span>",
+    ],
+    privacyTitle: "개인정보",
+    privacy: [
+      "영상, 소리, 클립보드, 파일 경로를 어디로도 보내지 않습니다. 네트워크를 쓰지 않습니다.",
+      "영상은 이 Mac의 <code>~/Library/Application Support/CokacRecorder</code>에만 저장됩니다.",
+      "녹화 중에는 메뉴바 아이콘이 항상 빨간색이고, macOS의 녹화 표시도 함께 나타납니다. 숨길 수 없습니다.",
+      "키 입력 표시를 켜면 입력한 내용이 영상에 남습니다. 공유하기 전에 확인하세요.",
+    ],
+    reqT: "요구 사항",
+    reqs: ["macOS 15 Sequoia 이상", "Apple Silicon 또는 Intel Mac", "디스크 여유 공간 1.5GB 이상(녹화 시작 시)"],
+    footVersion: v => `CokacRecorder ${v}`,
+  },
+  en: {
+    tagline: "Screen recording as simple as copying a screenshot.<br>Press <kbd>⌃⌥⌘R</kbd> to record, press it again and the MP4 is on your clipboard. Just <kbd>⌘V</kbd>.",
+    download: "Download for macOS",
+    metaVersion: v => `Version ${v}`, metaReq: "macOS 15 or later", metaArch: "Apple Silicon · Intel", metaNotarized: "Notarized by Apple",
+    howTitle: "Three steps", howLead: "No recording window to open, no area to pick, no file to hunt for.",
+    step1T: "Press <kbd>⌃⌥⌘R</kbd>", step1D: "In any app, recording starts on the display under the mouse. The menu bar icon turns red.",
+    step2T: "Show what you mean", step2D: "Reproduce the bug, the animation or the steps as usual. Clicks and keystrokes appear in the video.",
+    step3T: "<kbd>⌃⌥⌘R</kbd> again → <kbd>⌘V</kbd>", step3D: "The MP4 is checked, then copied to the clipboard as a file. Paste it into an AI tool or a chat.",
+    featTitle: "Features", featLead: "Just what developers, designers and QA need to pass screens around as short videos.",
+    features: [
+      ["⌨️", "One global shortcut", "The same shortcut starts and stops recording. Change it in Settings."],
+      ["📋", "Copied as a file", "The MP4 itself is on the clipboard, not a path, so ⌘V attaches it. A failed recording never touches the clipboard."],
+      ["🖱️", "Clicks and drags", "A circle and ring where you click, the drag path, and Click · Drag · Drop labels — outlined to show on any background."],
+      ["🔤", "Keystrokes", "Keys and shortcuts you press show at the bottom of the screen. Keys typed into password fields are never passed on by macOS."],
+      ["🔊", "System sound · microphone", "Records what apps and the browser play. Turn the microphone on only when you want it."],
+      ["🎞️", "HEVC or H.264", "Smaller HEVC files by default, H.264 when you need compatibility. Choose resolution and frame rate too."],
+      ["🖥️", "Multiple displays", "Records the display under the mouse when you start. Retina and portrait displays keep their proportions."],
+      ["🧹", "Automatic cleanup", "Old recordings are removed by age and size. Pinned ones and the one on the clipboard are kept. You can turn it off."],
+      ["🌐", "Four languages", "한국어, English, 日本語, 中文 — follows the macOS language."],
+    ],
+    installTitle: "Install", installLead: "Signed with Developer ID and notarized by Apple, so it opens right after downloading.",
+    installStepsT: "Steps",
+    installSteps: [
+      "Open the DMG and drag <b>CokacRecorder</b> to <b>Applications</b>.",
+      "Open CokacRecorder from Applications. <span class=\"note\">macOS asks once to confirm an app downloaded from the internet.</span>",
+      "Choose <b>Start Recording</b> from the menu bar icon and allow the permissions.",
+      "<span class=\"note\">To update, quit CokacRecorder from its menu first, then replace it.</span>",
+    ],
+    permsT: "Permissions",
+    perms: [
+      "<b>Screen & System Audio Recording</b> — needed to record the screen and system sound. After allowing it, choose “Quit & Reopen”.",
+      "<b>Input Monitoring</b> — only when keystroke display is on.",
+      "<b>Microphone</b> — only when microphone recording is on.",
+      "<span class=\"note\">The shortcut works without Accessibility permission.</span>",
+    ],
+    privacyTitle: "Privacy",
+    privacy: [
+      "Nothing is sent anywhere — not video, sound, clipboard or file paths. The app uses no network.",
+      "Recordings stay on this Mac in <code>~/Library/Application Support/CokacRecorder</code>.",
+      "While recording, the menu bar icon is always red and macOS shows its own recording indicator. Neither can be hidden.",
+      "With keystroke display on, what you type stays in the video. Check before sharing.",
+    ],
+    reqT: "Requirements",
+    reqs: ["macOS 15 Sequoia or later", "Apple Silicon or Intel Mac", "1.5 GB free disk space (checked when recording starts)"],
+    footVersion: v => `CokacRecorder ${v}`,
+  },
+  ja: {
+    tagline: "画面録画をスクリーンショットのコピーと同じくらい簡単に。<br><kbd>⌃⌥⌘R</kbd>で録画、もう一度押せばMP4がクリップボードに。すぐ<kbd>⌘V</kbd>。",
+    download: "macOS版をダウンロード",
+    metaVersion: v => `バージョン ${v}`, metaReq: "macOS 15以降", metaArch: "Apple Silicon · Intel", metaNotarized: "Apple公証済み",
+    howTitle: "使い方は3ステップ", howLead: "録画画面を開く、範囲を選ぶ、ファイルを探す、どれも必要ありません。",
+    step1T: "<kbd>⌃⌥⌘R</kbd>を押す", step1D: "どのアプリでも、マウスのある画面の録画が始まります。メニューバーのアイコンが赤くなります。",
+    step2T: "見せたいことを再現", step2D: "バグやアニメーション、操作手順をいつも通りに。クリックとキー入力が動画に表示されます。",
+    step3T: "もう一度<kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4を確認したうえで、ファイルとしてクリップボードにコピーします。AIツールやチャットにそのまま貼り付けられます。",
+    featTitle: "機能", featLead: "開発者・デザイナー・QAが画面を短い動画でやり取りするのに必要なものだけ。",
+    features: [
+      ["⌨️", "グローバルショートカット1つ", "同じショートカットで開始・停止。設定で変更できます。"],
+      ["📋", "ファイルとしてコピー", "パスではなくMP4ファイル自体をコピーするので、⌘Vで添付できます。録画に失敗したらクリップボードは変更しません。"],
+      ["🖱️", "クリック・ドラッグ表示", "押した位置の円とリング、ドラッグの軌跡、Click · Drag · Drop の文字が動画に残ります。どんな背景でも見える二重の縁取り。"],
+      ["🔤", "キー入力表示", "押したキーやショートカットを画面下部に表示。パスワード欄のキーはmacOSが渡さないため表示されません。"],
+      ["🔊", "システムの音・マイク", "アプリやブラウザの音を一緒に録音。マイクは必要なときだけオンに。"],
+      ["🎞️", "HEVCまたはH.264", "標準は容量の小さいHEVC、互換性が必要ならH.264。解像度とフレームレートも選べます。"],
+      ["🖥️", "複数ディスプレイ", "録画開始時にマウスのあるディスプレイを録画。Retinaや縦向きも比率そのまま。"],
+      ["🧹", "自動整理", "期間と容量で古い録画を整理。固定した録画とクリップボード上の録画は残します。オフにもできます。"],
+      ["🌐", "4言語", "한국어、English、日本語、中文。macOSの言語に合わせて自動で切り替わります。"],
+    ],
+    installTitle: "インストール", installLead: "Developer IDで署名し、Appleの公証を受けたアプリなので、ダウンロード後すぐに開けます。",
+    installStepsT: "手順",
+    installSteps: [
+      "DMGを開き、<b>CokacRecorder</b>を<b>アプリケーション</b>フォルダへドラッグします。",
+      "アプリケーションからCokacRecorderを開きます。<span class=\"note\">初回は「インターネットからダウンロードされたアプリ」の確認が1回表示されます。</span>",
+      "メニューバーのアイコンから<b>録画を開始</b>を選び、許可を与えます。",
+      "<span class=\"note\">アップデート時は、先にメニューからCokacRecorderを終了してから置き換えてください。</span>",
+    ],
+    permsT: "必要な許可",
+    perms: [
+      "<b>画面とシステムオーディオ収録</b> — 画面とシステムの音の録画に必要です。許可後「終了して再度開く」を選んでください。",
+      "<b>入力監視</b> — キー入力表示がオンのときのみ。",
+      "<b>マイク</b> — マイク録音がオンのときのみ。",
+      "<span class=\"note\">ショートカットはアクセシビリティの許可なしで動作します。</span>",
+    ],
+    privacyTitle: "プライバシー",
+    privacy: [
+      "動画、音、クリップボード、ファイルパスをどこにも送信しません。ネットワークを使いません。",
+      "録画はこのMacの <code>~/Library/Application Support/CokacRecorder</code> にのみ保存されます。",
+      "録画中はメニューバーのアイコンが常に赤く、macOSの録画表示も出ます。どちらも隠せません。",
+      "キー入力表示をオンにすると入力内容が動画に残ります。共有前に確認してください。",
+    ],
+    reqT: "動作環境",
+    reqs: ["macOS 15 Sequoia以降", "Apple SiliconまたはIntel Mac", "ディスク空き容量1.5GB以上（録画開始時）"],
+    footVersion: v => `CokacRecorder ${v}`,
+  },
+  zh: {
+    tagline: "让录屏像复制截图一样简单。<br>按 <kbd>⌃⌥⌘R</kbd> 开始录制，再按一次，MP4 就在剪贴板里。直接 <kbd>⌘V</kbd>。",
+    download: "下载 macOS 版",
+    metaVersion: v => `版本 ${v}`, metaReq: "macOS 15 或更高版本", metaArch: "Apple Silicon · Intel", metaNotarized: "已通过 Apple 公证",
+    howTitle: "三步完成", howLead: "无需打开录制窗口、选择区域或查找文件。",
+    step1T: "按 <kbd>⌃⌥⌘R</kbd>", step1D: "无论在哪个应用中，都会开始录制鼠标所在的屏幕。菜单栏图标变为红色。",
+    step2T: "照常演示", step2D: "像平时一样复现错误、动画或操作步骤。点击和按键会显示在视频中。",
+    step3T: "再按 <kbd>⌃⌥⌘R</kbd> → <kbd>⌘V</kbd>", step3D: "MP4 经过检查后会以文件形式复制到剪贴板。直接粘贴到 AI 工具或聊天中即可。",
+    featTitle: "功能", featLead: "只保留开发者、设计师和测试人员用短视频分享屏幕所需的功能。",
+    features: [
+      ["⌨️", "一个全局快捷键", "同一快捷键开始和停止录制，可在设置中更改。"],
+      ["📋", "以文件形式复制", "复制的是 MP4 文件本身而不是路径，⌘V 即可附加。录制失败时不会改动剪贴板。"],
+      ["🖱️", "点击与拖动", "点击处的圆圈和圆环、拖动路径以及 Click · Drag · Drop 文字会留在视频中，双层描边在任何背景上都清晰。"],
+      ["🔤", "按键显示", "在屏幕底部显示按下的键和快捷键。密码输入框中的按键不会由 macOS 传出，因此不会显示。"],
+      ["🔊", "系统声音 · 麦克风", "同时录制应用和浏览器的声音。麦克风只在需要时开启。"],
+      ["🎞️", "HEVC 或 H.264", "默认使用文件更小的 HEVC，需要兼容性时选 H.264。也可选择分辨率和帧率。"],
+      ["🖥️", "多显示器", "开始录制时录制鼠标所在的显示器。Retina 和竖屏显示器保持原比例。"],
+      ["🧹", "自动清理", "按时间和容量清理旧录制。已固定的和剪贴板中的录制会保留。也可以关闭。"],
+      ["🌐", "四种语言", "한국어、English、日本語、中文，跟随 macOS 语言自动切换。"],
+    ],
+    installTitle: "安装", installLead: "应用已使用 Developer ID 签名并通过 Apple 公证，下载后即可打开。",
+    installStepsT: "步骤",
+    installSteps: [
+      "打开 DMG，将 <b>CokacRecorder</b> 拖到<b>应用程序</b>文件夹。",
+      "从应用程序中打开 CokacRecorder。<span class=\"note\">首次打开时会出现一次“从互联网下载的应用”确认。</span>",
+      "在菜单栏图标中选择<b>开始录制</b>，并允许所需权限。",
+      "<span class=\"note\">更新时，请先从菜单退出 CokacRecorder 再替换。</span>",
+    ],
+    permsT: "所需权限",
+    perms: [
+      "<b>录屏与系统录音</b> — 录制屏幕和系统声音所必需。允许后请选择“退出并重新打开”。",
+      "<b>输入监控</b> — 仅在开启按键显示时需要。",
+      "<b>麦克风</b> — 仅在开启麦克风录制时需要。",
+      "<span class=\"note\">快捷键无需辅助功能权限即可使用。</span>",
+    ],
+    privacyTitle: "隐私",
+    privacy: [
+      "不会把视频、声音、剪贴板或文件路径发送到任何地方。应用不使用网络。",
+      "录制只保存在本机的 <code>~/Library/Application Support/CokacRecorder</code>。",
+      "录制时菜单栏图标始终为红色，macOS 也会显示自己的录制标志，二者都无法隐藏。",
+      "开启按键显示后，输入的内容会留在视频中。分享前请检查。",
+    ],
+    reqT: "系统要求",
+    reqs: ["macOS 15 Sequoia 或更高版本", "Apple Silicon 或 Intel Mac", "可用磁盘空间 1.5 GB 以上（开始录制时检查）"],
+    footVersion: v => `CokacRecorder ${v}`,
+  },
+};
+
+function detectLanguage() {
+  const saved = localStorage.getItem("lang");
+  if (saved && T[saved]) return saved;
+  for (const tag of navigator.languages || [navigator.language || "en"]) {
+    const t = tag.toLowerCase();
+    if (t.startsWith("ko")) return "ko";
+    if (t.startsWith("ja")) return "ja";
+    if (t === "zh" || t.startsWith("zh-hans") || t === "zh-cn" || t === "zh-sg") return "zh";
+    if (t.startsWith("en")) return "en";
+  }
+  return "en";
+}
+
+function render(lang) {
+  const t = T[lang];
+  document.documentElement.lang = { ko: "ko", en: "en", ja: "ja", zh: "zh-Hans" }[lang];
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t[el.dataset.i18n]; });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t[el.dataset.i18nHtml]; });
+  const mb = (RELEASE.bytes / 1e6).toFixed(1) + " MB";
+  document.getElementById("meta").innerHTML =
+    [t.metaVersion(RELEASE.version), mb, t.metaReq, t.metaArch, t.metaNotarized].map(s => `<span>${s}</span>`).join("");
+  document.getElementById("features").innerHTML = t.features
+    .map(([ico, h, p]) => `<div class="feature"><div class="ico" aria-hidden="true">${ico}</div><h3>${h}</h3><p>${p}</p></div>`).join("");
+  const list = (id, items) => { document.getElementById(id).innerHTML = items.map(i => `<li>${i}</li>`).join(""); };
+  list("installSteps", t.installSteps);
+  list("perms", t.perms);
+  list("privacy", t.privacy);
+  list("reqs", t.reqs);
+  document.getElementById("footVersion").textContent = t.footVersion(RELEASE.version);
+  document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+}
+
+const dl = document.getElementById("download");
+dl.href = RELEASE.file;
+dl.setAttribute("download", RELEASE.file.split("/").pop());
+document.getElementById("sha").textContent = RELEASE.sha256;
+
+// On <user>.github.io/<repo>/, link back to the repository.
+(function () {
+  const host = location.hostname;
+  const repo = location.pathname.split("/").filter(Boolean)[0];
+  if (host.endsWith(".github.io") && repo) {
+    const a = document.getElementById("repoLink");
+    a.href = `https://github.com/${host.replace(".github.io", "")}/${repo}`;
+    a.hidden = false;
+  }
+})();
+
+document.querySelectorAll(".langs button").forEach(b => b.addEventListener("click", () => {
+  localStorage.setItem("lang", b.dataset.lang);
+  render(b.dataset.lang);
+}));
+render(detectLanguage());
+</script>
+</body>
+</html>
