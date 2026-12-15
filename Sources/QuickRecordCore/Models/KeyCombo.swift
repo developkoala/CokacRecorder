@@ -48,12 +48,17 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
 
     /// "⌃⌥⌘R"
     public var displayString: String {
+        modifierSymbols + KeyCombo.keyName(for: keyCode)
+    }
+
+    /// The modifiers alone, in the macOS order: "⌃⌥⇧⌘".
+    public var modifierSymbols: String {
         var s = ""
         if hasControl { s += "⌃" }
         if hasOption { s += "⌥" }
         if hasShift { s += "⇧" }
         if hasCommand { s += "⌘" }
-        return s + KeyCombo.keyName(for: keyCode)
+        return s
     }
 
     public static func keyName(for keyCode: UInt32) -> String {

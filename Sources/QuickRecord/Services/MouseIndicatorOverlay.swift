@@ -6,12 +6,13 @@ import QuickRecordCore
 private let log = Logger(subsystem: "com.cokac.CokacRecorder", category: "InputOverlay")
 
 /// Draws input over the recorded display while recording, so it shows up in the video:
-/// - clicks and drags: a ring where a button goes down (left and right in different
-///   colours), a circle that follows the cursor while the button is held, the drag path
-///   as a line, and the words Click / Drag / Drop;
+/// - clicks and drags: a ring where a button goes down, a circle that follows the cursor
+///   while the button is held, the drag path as a line, and the words Click / Drag /
+///   Drop, each step in its own colour;
 /// - keys (when turned on in settings): every key pressed, in a row at the place chosen
-///   in settings (bottom centre by default), led by a keyboard symbol and with each new
-///   key pressed in briefly, so the row is not taken for a caption.
+///   in settings (bottom centre by default), led by a keyboard symbol so the row is not
+///   taken for a caption. The last key's cap stays pressed in while keys are down, so a
+///   long press reads differently from a tap, and the row fades only once all are up.
 ///
 /// Driven by input events only. Mouse events come from a global monitor, which needs no
 /// permission. Keys come from a listen-only event tap, which needs Input Monitoring;
@@ -110,7 +111,11 @@ final class MouseIndicatorOverlay {
             log.error("Keys not shown: Input Monitoring is not granted")
             return
         }
+        // keyUp, so a release shows at once; flagsChanged, so ⌘ ⌃ ⌥ show the moment they
+        // go down, before any other key.
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.keyUp.rawValue)
+            | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
@@ -135,12 +140,62 @@ final class MouseIndicatorOverlay {
     }
 
     fileprivate func keyPressed(keyCode: UInt32, flags: CGEventFlags, characters: String?) {
+        held.press(keyCode)
+        heldChanged()
+        indicator?.showKey(KeystrokeFormatter.token(keyCode: keyCode, modifiers: Self.modifiers(of: flags), characters: characters))
+    }
+
+    fileprivate func keyReleased(keyCode: UInt32) {
+        held.release(keyCode)
+        heldChanged()
+    }
+
+    /// Keys and modifiers down right now.
+    private var held = HeldKeys()
+    /// While keys are held, checks now and then that they still are (`HeldKeys.keep`).
+    private var heldCheck: Timer?
+
+    /// Tells the row whether keys are held, before any new cap is drawn, so the cap is
+    /// drawn pressed in from the start.
+    private func heldChanged() {
+        indicator?.setKeysHeld(held.isHolding)
+        if held.isHolding, heldCheck == nil {
+            heldCheck = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkHeldKeys() }
+            }
+        } else if !held.isHolding {
+            heldCheck?.invalidate()
+            heldCheck = nil
+        }
+    }
+
+    private func checkHeldKeys() {
+        held.keep { CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0)) }
+        held.setModifiers(Self.modifiers(of: CGEventSource.flagsState(.combinedSessionState)))
+        heldChanged()
+    }
+
+    /// A modifier went down or up. A press shows every modifier held as one cap ("⌘",
+    /// then "⇧⌘"), which the next key turns into its shortcut ("⇧⌘4"); a release changes
+    /// nothing on screen, so a modifier pressed alone stays shown like any other key.
+    fileprivate func modifiersChanged(flags: CGEventFlags) {
+        let now = Self.modifiers(of: flags)
+        let pressed = held.setModifiers(now)
+        heldChanged()
+        if now == 0 {
+            indicator?.releaseModifiers()
+        } else if pressed, let token = KeystrokeFormatter.modifiersToken(modifiers: now) {
+            indicator?.holdModifiers(token)
+        }
+    }
+
+    private static func modifiers(of flags: CGEventFlags) -> UInt32 {
         var modifiers: UInt32 = 0
         if flags.contains(.maskCommand) { modifiers |= KeyCombo.Modifier.command }
         if flags.contains(.maskShift) { modifiers |= KeyCombo.Modifier.shift }
         if flags.contains(.maskAlternate) { modifiers |= KeyCombo.Modifier.option }
         if flags.contains(.maskControl) { modifiers |= KeyCombo.Modifier.control }
-        indicator?.showKey(KeystrokeFormatter.token(keyCode: keyCode, modifiers: modifiers, characters: characters))
+        return modifiers
     }
 
     private func stop() {
@@ -153,6 +208,9 @@ final class MouseIndicatorOverlay {
         if let keyTapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), keyTapSource, .commonModes) }
         keyTap = nil
         keyTapSource = nil
+        held.clear()
+        heldCheck?.invalidate()
+        heldCheck = nil
         if let window {
             Self.overlayWindowNumbers.remove(window.windowNumber)
             window.orderOut(nil)
@@ -185,6 +243,12 @@ private func keyTapCallback(
                 overlay.keyPressed(keyCode: keyCode, flags: flags, characters: characters)
             }
         }
+    case .keyUp:
+        let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
+        MainActor.assumeIsolated { overlay.keyReleased(keyCode: keyCode) }
+    case .flagsChanged:
+        let flags = event.flags
+        MainActor.assumeIsolated { overlay.modifiersChanged(flags: flags) }
     default:
         break
     }
@@ -193,22 +257,40 @@ private func keyTapCallback(
 
 /// Layer-backed drawing of one press at a time.
 ///
-/// Every mark is drawn in stacked strokes — black outside, white inside, the button
+/// Every mark is drawn in stacked strokes — black outside, white inside, the step
 /// colour in the middle — so it shows against any background: on a light screen the
 /// black edge stands out, on a dark one the white edge does. A soft shadow adds depth.
-/// The button colour only tells left (yellow), right (blue) and other (green) apart.
+/// The middle colour tells the step apart (`Step`): Click yellow, Drag blue, Drop green.
 @MainActor
 private final class IndicatorView: NSView {
     /// Strokes from bottom to top: (colour role, line width).
-    private enum Ink { case black, white, button }
-    private static let ringStrokes: [(Ink, CGFloat)] = [(.black, 8), (.white, 5), (.button, 2.5)]
-    private static let trailStrokes: [(Ink, CGFloat)] = [(.black, 10), (.white, 7), (.button, 3.5)]
-    private static let rippleStrokes: [(Ink, CGFloat)] = [(.black, 5), (.white, 3), (.button, 1.5)]
+    private enum Ink { case black, white, step }
+
+    /// Each step of a press in its own colour (the user's decision, 2026-12-15), on the
+    /// circle, the ring, the word's border and the drag line. Which button was pressed
+    /// shows in the word instead ("Right Click").
+    private enum Step {
+        case click, drag, drop
+        var color: NSColor {
+            switch self {
+            case .click: return .systemYellow
+            case .drag: return .systemBlue
+            case .drop: return .systemGreen
+            }
+        }
+    }
+    private static let ringStrokes: [(Ink, CGFloat)] = [(.black, 8), (.white, 5), (.step, 2.5)]
+    private static let trailStrokes: [(Ink, CGFloat)] = [(.black, 10), (.white, 7), (.step, 3.5)]
+    private static let rippleStrokes: [(Ink, CGFloat)] = [(.black, 5), (.white, 3), (.step, 1.5)]
 
     private let pressGroup = CALayer()
     private var pressFill = CAShapeLayer()
     private var pressRings: [CAShapeLayer] = []
     private let trailGroup = CALayer()
+    /// The drag line at half opacity (the user's decision, 2026-12-15), so what it passes
+    /// over stays readable. Set on the group, so its black, white and colour strokes fade
+    /// as one line instead of showing through each other.
+    private static let trailOpacity: Float = 0.5
     private var trailStrokes: [CAShapeLayer] = []
     private var trail = CGMutablePath()
     private var isDown = false
@@ -217,7 +299,7 @@ private final class IndicatorView: NSView {
     private var scale: CGFloat = 2
 
     /// "Click" / "Drag" / "Drop" next to the cursor: white outline, black pill with a
-    /// button-coloured border, white bold text.
+    /// step-coloured border, white bold text.
     private let labelGroup = CALayer()
     private let labelOutline = CALayer()
     private let labelPill = CALayer()
@@ -227,6 +309,10 @@ private final class IndicatorView: NSView {
     /// The row of keys at the bottom centre.
     private let keyRow = CALayer()
     private var strip = KeystrokeStrip()
+    /// Whether any key is down (`HeldKeys.isHolding`), as the overlay last said.
+    private var keysHeld = false
+    /// The cap of the last key, the one that looks pressed in while keys are held.
+    private var lastKeyCap: CALayer?
     /// The caps' spacing, padding and corners were drawn for 22 pt text and scale with it.
     private static let baseKeyFontSize: CGFloat = 22
     var keyFontSize: CGFloat = 22
@@ -291,11 +377,11 @@ private final class IndicatorView: NSView {
         return shape
     }
 
-    private static func cgColor(_ ink: Ink, button: NSColor) -> CGColor {
+    private static func cgColor(_ ink: Ink, step: NSColor) -> CGColor {
         switch ink {
         case .black: return NSColor.black.cgColor
         case .white: return NSColor.white.cgColor
-        case .button: return button.cgColor
+        case .step: return step.cgColor
         }
     }
 
@@ -312,13 +398,49 @@ private final class IndicatorView: NSView {
     // MARK: Keys
 
     func showKey(_ token: KeystrokeToken) {
+        changeKeyRow { $0.add(token) }
+    }
+
+    func holdModifiers(_ token: KeystrokeToken) {
+        changeKeyRow { $0.holdModifiers(token) }
+    }
+
+    /// Nothing to redraw: the modifier cap stays until it fades with the row.
+    func releaseModifiers() {
+        strip.releaseModifiers()
+    }
+
+    /// Keys are down: the row stays and its last cap looks pressed in. When the last
+    /// key comes up the cap springs back at once and the row starts its fade.
+    func setKeysHeld(_ held: Bool) {
+        guard held != keysHeld else { return }
+        keysHeld = held
+        // A row already gone stays gone: the next key starts a new one.
+        guard keyRowVisible else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let lastKeyCap { setPressedLook(lastKeyCap, pressed: held) }
+        keyRow.removeAllAnimations()
+        if held { keyRow.opacity = 1 } else { fadeKeyRow() }
+        CATransaction.commit()
+    }
+
+    private var keyRowVisible: Bool { (keyRow.presentation()?.opacity ?? keyRow.opacity) > 0 }
+
+    private func changeKeyRow(_ change: (inout KeystrokeStrip) -> Void) {
         // After the row has faded out, the next key starts a new row.
-        if (keyRow.presentation()?.opacity ?? keyRow.opacity) == 0 { strip.clear() }
-        strip.add(token)
+        if !keyRowVisible { strip.clear() }
+        change(&strip)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layoutKeyRow()
         keyRow.removeAllAnimations()
+        if keysHeld { keyRow.opacity = 1 } else { fadeKeyRow() }
+        CATransaction.commit()
+    }
+
+    /// Shows the row, then fades it after `keyHold`. Inside a transaction.
+    private func fadeKeyRow() {
         keyRow.opacity = 0
         let visible = CAKeyframeAnimation(keyPath: "opacity")
         let total = Self.keyHold + Self.keyFade
@@ -326,12 +448,11 @@ private final class IndicatorView: NSView {
         visible.keyTimes = [0, NSNumber(value: Self.keyHold / total), 1]
         visible.duration = total
         keyRow.add(visible, forKey: "show")
-        CATransaction.commit()
     }
 
     /// The row: a keyboard cap first, so the row reads as keys pressed and not as a
     /// caption, then one cap per token, in the same white-outline / black-pill style as
-    /// the mouse label. The cap the last key changed is pressed in briefly.
+    /// the mouse label. The cap the last key changed looks pressed in while keys are held.
     private func layoutKeyRow() {
         keyRow.sublayers?.forEach { $0.removeFromSuperlayer() }
         let font = keyFont
@@ -374,7 +495,9 @@ private final class IndicatorView: NSView {
         let width = max(0, x - gap)
         keyRow.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         keyRow.position = keyPosition.rowOrigin(rowSize: keyRow.bounds.size, in: bounds)
-        if let lastCap { press(lastCap) }
+        // The keyboard cap is never pressed: only a key's own cap.
+        lastKeyCap = strip.tokens.isEmpty ? nil : lastCap
+        if let lastKeyCap { setPressedLook(lastKeyCap, pressed: keysHeld) }
     }
 
     private static func title(of token: KeystrokeToken) -> String {
@@ -434,17 +557,20 @@ private final class IndicatorView: NSView {
         return makeCap(around: icon, contentSize: size, bordered: false, k: k)
     }
 
-    /// Presses a cap in and lets it spring back, so each key shows the moment it is hit.
-    private func press(_ cap: CALayer) {
+    /// A held key's cap: pressed in and filled orange, so a long press reads differently
+    /// from a tap. No animation either way: it follows the key down and up at once.
+    /// Inside a transaction with actions disabled.
+    private func setPressedLook(_ cap: CALayer, pressed: Bool) {
         // Scale about the cap's centre: move the anchor without moving the cap.
-        let frame = cap.frame
-        cap.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        cap.frame = frame
-        let squash = CAKeyframeAnimation(keyPath: "transform.scale")
-        squash.values = [1, 0.86, 1.04, 1]
-        squash.keyTimes = [0, 0.3, 0.7, 1]
-        squash.duration = 0.18
-        cap.add(squash, forKey: "press")
+        if cap.anchorPoint != CGPoint(x: 0.5, y: 0.5) {
+            let frame = cap.frame
+            cap.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            cap.frame = frame
+        }
+        cap.transform = pressed ? CATransform3DMakeScale(0.9, 0.9, 1) : CATransform3DIdentity
+        cap.sublayers?.first?.backgroundColor = pressed
+            ? NSColor.systemOrange.withAlphaComponent(0.9).cgColor
+            : NSColor.black.withAlphaComponent(0.85).cgColor
     }
 
     // MARK: Mouse
@@ -452,7 +578,7 @@ private final class IndicatorView: NSView {
     func handle(type: NSEvent.EventType, clickCount: Int, at point: NSPoint) {
         switch type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            press(at: point, color: Self.color(for: type), title: Self.title(for: type, clickCount: clickCount))
+            press(at: point, title: Self.title(for: type, clickCount: clickCount))
         case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             drag(to: point)
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
@@ -471,41 +597,39 @@ private final class IndicatorView: NSView {
         }
     }
 
-    private static func color(for type: NSEvent.EventType) -> NSColor {
-        switch type {
-        case .rightMouseDown: return .systemBlue
-        case .otherMouseDown: return .systemGreen
-        default: return .systemYellow
+    /// The circle under the cursor and the word's border take the step's colour.
+    private func paint(_ step: Step) {
+        let color = step.color
+        pressFill.fillColor = color.withAlphaComponent(0.35).cgColor
+        for (ring, stroke) in zip(pressRings, Self.ringStrokes) {
+            ring.strokeColor = Self.cgColor(stroke.0, step: color)
         }
+        labelPill.borderColor = color.cgColor
     }
 
-    private func press(at point: NSPoint, color: NSColor, title: String) {
+    private func press(at point: NSPoint, title: String) {
         isDown = true
         didDrag = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for group in [pressGroup, trailGroup, labelGroup] { group.removeAllAnimations() }
 
-        pressFill.fillColor = color.withAlphaComponent(0.35).cgColor
-        for (ring, stroke) in zip(pressRings, Self.ringStrokes) {
-            ring.strokeColor = Self.cgColor(stroke.0, button: color)
-        }
+        paint(.click)
         pressGroup.position = point
         pressGroup.opacity = 1
 
         for (line, stroke) in zip(trailStrokes, Self.trailStrokes) {
-            line.strokeColor = Self.cgColor(stroke.0, button: color)
+            line.strokeColor = Self.cgColor(stroke.0, step: Step.drag.color)
         }
         trail = CGMutablePath()
         trail.move(to: point)
         trailStrokes.forEach { $0.path = trail }
-        trailGroup.opacity = 1
+        trailGroup.opacity = Self.trailOpacity
 
-        labelPill.borderColor = color.cgColor
         setLabel(title, near: point)
         labelGroup.opacity = 1
         CATransaction.commit()
-        ripple(at: point, color: color)
+        ripple(at: point, color: Step.click.color)
     }
 
     private func drag(to point: NSPoint) {
@@ -516,6 +640,7 @@ private final class IndicatorView: NSView {
         trailStrokes.forEach { $0.path = trail }
         pressGroup.position = point
         // A drag is a dragged event while the button is down: no distance threshold.
+        if !didDrag { paint(.drag) }
         didDrag = true
         setLabel("Drag", near: point)
         CATransaction.commit()
@@ -527,6 +652,7 @@ private final class IndicatorView: NSView {
         if didDrag {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            paint(.drop)
             setLabel("Drop", near: point)
             CATransaction.commit()
         }
@@ -539,7 +665,8 @@ private final class IndicatorView: NSView {
 
     private func fadeOut(_ target: CALayer, duration: CFTimeInterval) {
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
+        // From where it is, so the half-opacity drag line does not flash to full first.
+        fade.fromValue = target.presentation()?.opacity ?? target.opacity
         fade.toValue = 0
         fade.duration = duration
         target.opacity = 0
@@ -577,7 +704,7 @@ private final class IndicatorView: NSView {
         for stroke in Self.rippleStrokes {
             let shape = Self.strokeLayer(width: stroke.1)
             shape.path = circlePath
-            shape.strokeColor = Self.cgColor(stroke.0, button: color)
+            shape.strokeColor = Self.cgColor(stroke.0, step: color)
             shape.contentsScale = scale
             ring.addSublayer(shape)
         }

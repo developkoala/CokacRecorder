@@ -479,6 +479,64 @@ final class KeystrokeTests: XCTestCase {
         XCTAssertTrue(strip.tokens.isEmpty)
     }
 
+    func testModifiersAloneShowAsACap() {
+        XCTAssertEqual(KeystrokeFormatter.modifiersToken(modifiers: M.command), .key("⌘"))
+        XCTAssertEqual(KeystrokeFormatter.modifiersToken(modifiers: M.command | M.shift), .key("⇧⌘"))
+        XCTAssertEqual(KeystrokeFormatter.modifiersToken(modifiers: M.control | M.option), .key("⌃⌥"))
+        XCTAssertNil(KeystrokeFormatter.modifiersToken(modifiers: M.shift), "⇧ alone types capitals")
+        XCTAssertNil(KeystrokeFormatter.modifiersToken(modifiers: 0))
+    }
+
+    func testHeldModifiersGiveWayToTheShortcut() {
+        var strip = KeystrokeStrip()
+        strip.add(.text("hi"))
+        strip.holdModifiers(.key("⌘"))
+        XCTAssertEqual(strip.tokens, [.text("hi"), .key("⌘")])
+        strip.holdModifiers(.key("⇧⌘"))
+        XCTAssertEqual(strip.tokens, [.text("hi"), .key("⇧⌘")], "one cap for every modifier held")
+        strip.add(.key("⇧⌘4"))
+        XCTAssertEqual(strip.tokens, [.text("hi"), .key("⇧⌘4")])
+        strip.add(.key("⇧⌘5"))
+        XCTAssertEqual(strip.tokens, [.text("hi"), .key("⇧⌘4"), .key("⇧⌘5")], "a shortcut replaces only the modifier cap")
+    }
+
+    func testHeldKeys() {
+        var held = HeldKeys()
+        XCTAssertFalse(held.isHolding)
+        held.press(0x00)
+        held.press(0x01)
+        held.release(0x00)
+        XCTAssertTrue(held.isHolding, "one key still down")
+        held.release(0x01)
+        XCTAssertFalse(held.isHolding)
+
+        XCTAssertTrue(held.setModifiers(M.command))
+        XCTAssertTrue(held.isHolding)
+        XCTAssertTrue(held.setModifiers(M.command | M.shift), "⇧ went down")
+        XCTAssertFalse(held.setModifiers(M.shift), "only a release")
+        XCTAssertFalse(held.isHolding, "⇧ alone has no cap")
+        held.setModifiers(0)
+
+        held.press(0x02)
+        held.press(0x03)
+        held.keep { $0 == 0x03 }
+        XCTAssertEqual(held.keyCodes, [0x03], "a lost release is dropped")
+        held.clear()
+        XCTAssertFalse(held.isHolding)
+    }
+
+    func testModifierPressedAloneStays() {
+        var strip = KeystrokeStrip()
+        strip.holdModifiers(.key("⌘"))
+        strip.releaseModifiers()
+        strip.add(.text("a"))
+        XCTAssertEqual(strip.tokens, [.key("⌘"), .text("a")])
+        strip.holdModifiers(.key("⌥"))
+        strip.clear()
+        strip.add(.text("b"))
+        XCTAssertEqual(strip.tokens, [.text("b")], "clearing forgets the held cap")
+    }
+
     func testKeystrokePositionDefaultsSavesAndClamps() throws {
         XCTAssertEqual(KeystrokePosition.steps, 20)
         XCTAssertEqual(AppSettings().keystrokePosition, KeystrokePosition(horizontal: 10, vertical: 0),

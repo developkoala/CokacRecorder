@@ -42,12 +42,24 @@ public enum KeystrokeFormatter {
         }
         return .key(combo.displayString)
     }
+
+    /// The cap for modifiers held down with no other key yet: "⌘", "⇧⌘", "⌃⌥".
+    /// Nil when none of ⌘ ⌃ ⌥ is held: ⇧ alone is how capitals are typed, and a ⇧ cap
+    /// popping up before every capital would break up typed text.
+    public static func modifiersToken(modifiers: UInt32) -> KeystrokeToken? {
+        let combo = KeyCombo(keyCode: 0, modifiers: modifiers)
+        guard combo.hasCommand || combo.hasControl || combo.hasOption else { return nil }
+        return .key(combo.modifierSymbols)
+    }
 }
 
 /// The row of keys on screen: typed text joins into one run, every other key is its own
 /// cap, and only the most recent ones are kept so the row fits on the screen (`fit`).
 public struct KeystrokeStrip: Equatable, Sendable {
     public private(set) var tokens: [KeystrokeToken] = []
+    /// Whether the last token is the modifiers held right now (`holdModifiers`): the next
+    /// key replaces it, so ⌘ then C shows one "⌘C" cap, not "⌘" and "⌘C".
+    public private(set) var holdsModifiers = false
     public let maxTokens: Int
     public let maxTextLength: Int
 
@@ -57,6 +69,7 @@ public struct KeystrokeStrip: Equatable, Sendable {
     }
 
     public mutating func add(_ token: KeystrokeToken) {
+        dropHeldModifiers()
         if case .text(let typed) = token, case .text(let previous)? = tokens.last {
             tokens[tokens.count - 1] = .text(String((previous + typed).suffix(maxTextLength)))
         } else if case .text(let typed) = token {
@@ -64,13 +77,37 @@ public struct KeystrokeStrip: Equatable, Sendable {
         } else {
             tokens.append(token)
         }
-        if tokens.count > maxTokens {
-            tokens.removeFirst(tokens.count - maxTokens)
-        }
+        trim()
+    }
+
+    /// Shows the modifiers held right now (`KeystrokeFormatter.modifiersToken`) as the
+    /// last cap, in place of the one an earlier modifier press put there.
+    public mutating func holdModifiers(_ token: KeystrokeToken) {
+        dropHeldModifiers()
+        tokens.append(token)
+        holdsModifiers = true
+        trim()
+    }
+
+    /// Every modifier is up: the cap stays as pressed, and the next key comes after it.
+    public mutating func releaseModifiers() {
+        holdsModifiers = false
     }
 
     public mutating func clear() {
         tokens.removeAll()
+        holdsModifiers = false
+    }
+
+    private mutating func dropHeldModifiers() {
+        if holdsModifiers, !tokens.isEmpty { tokens.removeLast() }
+        holdsModifiers = false
+    }
+
+    private mutating func trim() {
+        if tokens.count > maxTokens {
+            tokens.removeFirst(tokens.count - maxTokens)
+        }
     }
 
     /// Makes the row fit `maxWidth`, never wider (the user's decision, 2026-12-15): the
@@ -91,6 +128,46 @@ public struct KeystrokeStrip: Equatable, Sendable {
                 tokens = rest.isEmpty ? [] : [shorter]
             }
         }
+        if tokens.isEmpty { holdsModifiers = false }
+    }
+}
+
+/// Which keys are down right now. While any is, the row stays on screen and its last cap
+/// looks pressed in; the moment the last one comes up, the cap springs back and the row
+/// starts to fade (the user's decision, 2026-12-15: presses and releases show at once).
+public struct HeldKeys: Equatable, Sendable {
+    public private(set) var keyCodes: Set<UInt32> = []
+    /// Carbon modifier flags, as `KeyCombo.Modifier`.
+    public private(set) var modifiers: UInt32 = 0
+
+    public init() {}
+
+    public mutating func press(_ keyCode: UInt32) { keyCodes.insert(keyCode) }
+    public mutating func release(_ keyCode: UInt32) { keyCodes.remove(keyCode) }
+
+    /// The modifiers now down. Returns whether one went down that was not before.
+    @discardableResult
+    public mutating func setModifiers(_ now: UInt32) -> Bool {
+        let pressed = now & ~modifiers != 0
+        modifiers = now
+        return pressed
+    }
+
+    /// Drops keys the system no longer reports down: a key whose release never arrived
+    /// (secure input, a tap the system turned off for a moment) must not stay held.
+    public mutating func keep(where isDown: (UInt32) -> Bool) {
+        keyCodes = keyCodes.filter(isDown)
+    }
+
+    public mutating func clear() {
+        keyCodes.removeAll()
+        modifiers = 0
+    }
+
+    /// ⇧ alone does not count: it has no cap of its own (`KeystrokeFormatter.modifiersToken`).
+    public var isHolding: Bool {
+        let shown = KeyCombo.Modifier.command | KeyCombo.Modifier.control | KeyCombo.Modifier.option
+        return !keyCodes.isEmpty || modifiers & shown != 0
     }
 }
 
