@@ -110,4 +110,27 @@ public enum CoordinatorEvent: Equatable, Sendable {
     case failed(RecordingError)
     case toggleIgnored(RecordingPhase)
     case recovered([RecordingItem])
+    /// Sent after `recordingCompleted` or `failed` when the recording was stopped because
+    /// free space fell below the limit set in settings.
+    case stoppedForLowDiskSpace(LowDiskSpaceStop)
+}
+
+/// A recording stopped because free disk space fell below the limit.
+public struct LowDiskSpaceStop: Equatable, Sendable {
+    /// Free space when the recording was stopped.
+    public let availableBytes: Int64
+    /// The limit set in settings (`AppSettings.minimumFreeBytes`).
+    public let limitBytes: Int64
+    /// A folder on the volume that ran low: the app's own folder or the recordings folder.
+    public let volume: URL
+    /// The recording, saved up to the stop; nil when saving failed.
+    public var savedItem: RecordingItem?
+    public var savedURL: URL?
+    public var saveError: RecordingError?
+
+    public init(availableBytes: Int64, limitBytes: Int64, volume: URL) {
+        self.availableBytes = availableBytes
+        self.limitBytes = limitBytes
+        self.volume = volume
+    }
 }

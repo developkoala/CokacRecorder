@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsModel: SettingsModel!
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var lowDiskWindow: NSWindow?
     private var waitingForPIDs = Set<pid_t>()
     private var instanceObservers: [(NotificationCenter, NSObjectProtocol)] = []
 
@@ -80,6 +81,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try store.load()
         } catch {
             log.error("Could not prepare storage: \(error.localizedDescription, privacy: .public)")
+        }
+        // The folder chosen in settings. If it is gone (an unplugged drive), recordings go
+        // to the default folder for now; the setting is kept, so the folder is used again
+        // after it comes back and the app restarts, or when it is chosen again.
+        if let path = self.settingsStore.settings.recordingsFolderPath {
+            do {
+                try store.useRecordingsDirectory(URL(fileURLWithPath: path, isDirectory: true))
+            } catch {
+                log.error("Recordings folder not used, saving to the default folder: \(String(describing: error), privacy: .public)")
+            }
         }
 
         let settingsStore = self.settingsStore
@@ -182,6 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .recovered(let items):
             log.notice("Recovered \(items.count, privacy: .public) interrupted recording(s)")
             feedback.recovered(count: items.count)
+        case .stoppedForLowDiskSpace(let stop):
+            log.error("Stopped for low disk space: \(stop.availableBytes, privacy: .public) bytes free, limit \(stop.limitBytes, privacy: .public), saved \(stop.savedItem != nil, privacy: .public)")
+            showLowDiskSpace(stop)
         }
     }
 
@@ -210,9 +224,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
+            observeClose(of: window)
         }
+        showInAppSwitcher()
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// A window that takes the focus: a recording ended without the user asking, and
+    /// the notification alone is easy to miss.
+    private func showLowDiskSpace(_ stop: LowDiskSpaceStop) {
+        lowDiskWindow?.close()
+        let view = LowDiskSpaceView(
+            stop: stop,
+            openSettings: { [weak self] in
+                guard let self else { return }
+                self.settingsModel.selectedTab = .storage
+                self.lowDiskWindow?.close()
+                self.showSettings()
+            },
+            close: { [weak self] in self?.lowDiskWindow?.close() }
+        )
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = L(ko: "녹화 중단됨", en: "Recording Stopped", ja: "録画停止", zh: "录制已停止")
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.center()
+        lowDiskWindow = window
+        observeClose(of: window)
+        showInAppSwitcher()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        NSSound(named: "Basso")?.play()
     }
 
     private func showOnboarding() {
@@ -229,9 +273,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             onboardingWindow = window
+            observeClose(of: window)
         }
+        showInAppSwitcher()
         NSApp.activate()
         onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    // A menu bar app (.accessory) is left out of ⌘Tab and the Dock. While the settings,
+    // onboarding or low-disk window is open the app is a regular one, so the user can switch away and
+    // back with ⌘Tab; when the last of them closes it goes back to the menu bar only.
+
+    private func showInAppSwitcher() {
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+    }
+
+    private func observeClose(of window: NSWindow) {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] note in
+            let closing = note.object as? NSWindow
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let stillOpen = [self.settingsWindow, self.onboardingWindow, self.lowDiskWindow].contains { window in
+                    guard let window, window !== closing else { return false }
+                    return window.isVisible
+                }
+                if !stillOpen { NSApp.setActivationPolicy(.accessory) }
+            }
+        }
     }
 
     private func finishOnboarding() {

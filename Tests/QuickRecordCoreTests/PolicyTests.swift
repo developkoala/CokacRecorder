@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import XCTest
 @testable import QuickRecordCore
 
@@ -262,7 +265,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(s.autoCopy)
         XCTAssertEqual(s.hotkey, .defaultToggle)
         XCTAssertEqual(s.resolution, .fullHD1080)
-        XCTAssertEqual(s.videoCodec, .hevc, "HEVC by default")
+        XCTAssertEqual(s.videoCodec, .h264, "H.264 by default")
         XCTAssertEqual(s.retentionDays, 7)
         XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
     }
@@ -366,6 +369,75 @@ final class RecordingStoreTests: XCTestCase {
         XCTAssertEqual(store.recent.count, 10)
         XCTAssertEqual(store.recent.first?.createdAt, Date(timeIntervalSince1970: 11))
     }
+
+    private func record(_ store: RecordingStore, at seconds: Double = 0) throws -> RecordingItem {
+        let temp = store.makeInProgressURL(date: Date())
+        try Data([1, 2, 3]).write(to: temp)
+        return try store.commit(inProgressURL: temp, createdAt: Date(timeIntervalSince1970: seconds), durationSeconds: 1, pixelSize: nil)
+    }
+
+    func testChosenFolderGetsNewRecordingsAndOnlyItsOwnFiles() throws {
+        let root = try makeTempDirectory()
+        let chosen = try makeTempDirectory()
+        // The user's own files in the chosen folder are never taken for recordings.
+        try Data([9]).write(to: chosen.appendingPathComponent("holiday.mp4"))
+        try Data([9]).write(to: chosen.appendingPathComponent("notes.txt"))
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        let old = try record(store)
+
+        try store.useRecordingsDirectory(chosen)
+        XCTAssertTrue(store.usesCustomDirectory)
+        XCTAssertEqual(store.items, [], "holiday.mp4 is not ours; the old recording stays in the default folder")
+        let new = try record(store, at: 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chosen.appendingPathComponent(new.fileName).path))
+        store.setPinned(true, id: new.id)
+
+        // Cleanup that deletes everything unpinned and old still leaves holiday.mp4 alone.
+        store.applyRetention(RetentionPolicy(maxAge: 1, maxTotalBytes: 0), protectedIDs: [], now: Date())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chosen.appendingPathComponent("holiday.mp4").path))
+
+        try store.useRecordingsDirectory(nil)
+        XCTAssertFalse(store.usesCustomDirectory)
+        XCTAssertEqual(store.items.map(\.id), [old.id], "back to the default folder and its history")
+
+        try store.useRecordingsDirectory(chosen)
+        XCTAssertEqual(store.items.map(\.id), [new.id], "the chosen folder's history comes back")
+        XCTAssertTrue(store.items[0].isPinned)
+    }
+
+    func testUnusableFoldersAreRefusedAndChangeNothing() throws {
+        let root = try makeTempDirectory()
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        let missing = root.deletingLastPathComponent().appendingPathComponent("no-such-\(UUID().uuidString)")
+        XCTAssertThrowsError(try store.useRecordingsDirectory(missing)) {
+            guard case .missing? = $0 as? RecordingStore.FolderError else { return XCTFail("\($0)") }
+        }
+        XCTAssertThrowsError(try store.useRecordingsDirectory(store.inProgressDirectory)) {
+            guard case .insideAppFolder? = $0 as? RecordingStore.FolderError else { return XCTFail("\($0)") }
+        }
+        XCTAssertFalse(store.usesCustomDirectory)
+        XCTAssertEqual(store.recordingsDirectory, store.defaultRecordingsDirectory)
+    }
+
+    func testAChosenFolderThatIsGoneKeepsItsHistoryAndRefusesCommits() throws {
+        let root = try makeTempDirectory()
+        let chosen = try makeTempDirectory()
+        let store = RecordingStore(rootDirectory: root)
+        try store.load()
+        try store.useRecordingsDirectory(chosen)
+        let item = try record(store)
+        try FileManager.default.removeItem(at: chosen)   // like an unplugged drive
+
+        XCTAssertEqual(store.pruneMissingFiles(), [], "the whole folder is gone, not the file")
+        XCTAssertEqual(store.items.map(\.id), [item.id])
+        let temp = store.makeInProgressURL(date: Date())
+        try Data([1]).write(to: temp)
+        XCTAssertThrowsError(try store.commit(inProgressURL: temp, createdAt: Date(), durationSeconds: 1, pixelSize: nil))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: temp.path), "kept in InProgress for recovery")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chosen.path), "the chosen folder is not recreated")
+    }
 }
 
 final class KeystrokeTests: XCTestCase {
@@ -405,6 +477,79 @@ final class KeystrokeTests: XCTestCase {
         XCTAssertEqual(strip.tokens, [.key("↩"), .text("a"), .key("⌘S")])
         strip.clear()
         XCTAssertTrue(strip.tokens.isEmpty)
+    }
+
+    func testKeystrokePositionDefaultsSavesAndClamps() throws {
+        XCTAssertEqual(KeystrokePosition.steps, 20)
+        XCTAssertEqual(AppSettings().keystrokePosition, KeystrokePosition(horizontal: 10, vertical: 0),
+                       "bottom centre, where keys showed before the setting")
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"keystrokePosition": "topRight"}"#.utf8))
+        XCTAssertEqual(old.keystrokePosition, .bottomCenter, "a value of the wrong shape falls back")
+        let wild = try JSONDecoder().decode(AppSettings.self,
+                                            from: Data(#"{"keystrokePosition": {"horizontal": 99, "vertical": -3}}"#.utf8))
+        XCTAssertEqual(wild.keystrokePosition, KeystrokePosition(horizontal: 20, vertical: 0))
+        var s = AppSettings(); s.keystrokePosition = KeystrokePosition(horizontal: 3, vertical: 17)
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).keystrokePosition,
+                       KeystrokePosition(horizontal: 3, vertical: 17))
+    }
+
+    func testMinimumFreeBytesSetting() throws {
+        XCTAssertEqual(AppSettings().minimumFreeBytes, 300_000_000, "as before it could be set")
+        XCTAssertTrue(AppSettings.minimumFreeBytesChoices.contains(300_000_000))
+        func decoded(_ value: Int64) throws -> Int64 {
+            try JSONDecoder().decode(AppSettings.self, from: Data(#"{"minimumFreeBytes": \#(value)}"#.utf8)).minimumFreeBytes
+        }
+        XCTAssertEqual(try decoded(2_000_000_000), 2_000_000_000)
+        XCTAssertEqual(try decoded(1), 100_000_000, "below the smallest choice")
+        XCTAssertEqual(try decoded(999_000_000_000), 10_000_000_000, "above the largest")
+        XCTAssertEqual(try decoded(700_000_000), 500_000_000, "between choices: the one below")
+    }
+
+    func testCodecIsH264AndTheOldHEVCDefaultIsNotCarriedOver() throws {
+        XCTAssertEqual(AppSettings().videoCodec, .h264)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"videoCodec": "hevc"}"#.utf8))
+        XCTAssertEqual(old.videoCodec, .h264)
+        var s = AppSettings(); s.videoCodec = .hevc
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).videoCodec, .hevc)
+    }
+
+    func testRecordingsFolderSetting() throws {
+        XCTAssertNil(AppSettings().recordingsFolderPath, "the default folder")
+        var s = AppSettings(); s.recordingsFolderPath = "/Users/me/Movies"
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).recordingsFolderPath, "/Users/me/Movies")
+        let relative = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"recordingsFolderPath": "Movies"}"#.utf8))
+        XCTAssertNil(relative.recordingsFolderPath)
+    }
+
+    func testKeystrokeFontSizeDefaultsSavesAndClamps() throws {
+        XCTAssertEqual(AppSettings().keystrokeFontSize, 22, "the size before it could be changed")
+        XCTAssertTrue(AppSettings.keystrokeFontSizes.contains(22))
+        var s = AppSettings(); s.keystrokeFontSize = 36
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).keystrokeFontSize, 36)
+        let small = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"keystrokeFontSize": 2}"#.utf8))
+        XCTAssertEqual(small.keystrokeFontSize, 12)
+        let big = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"keystrokeFontSize": 500}"#.utf8))
+        XCTAssertEqual(big.keystrokeFontSize, 48)
+        let wrong = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"keystrokeFontSize": "big"}"#.utf8))
+        XCTAssertEqual(wrong.keystrokeFontSize, 22)
+    }
+
+    func testKeystrokeRowOrigin() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let row = CGSize(width: 200, height: 40)
+        func origin(_ h: Int, _ v: Int, _ size: CGSize = row) -> CGPoint {
+            KeystrokePosition(horizontal: h, vertical: v).rowOrigin(rowSize: size, in: screen, topInset: 30)
+        }
+        // Room: x from 40 to 760 (36 per step), y from 72 to 706 (31.7 per step).
+        XCTAssertEqual(origin(10, 0), CGPoint(x: 400, y: 72), "bottom centre: the old place")
+        XCTAssertEqual(origin(0, 0), CGPoint(x: 40, y: 72))
+        XCTAssertEqual(origin(20, 0), CGPoint(x: 760, y: 72))
+        XCTAssertEqual(origin(0, 20), CGPoint(x: 40, y: 800 - 30 - 24 - 40), "top: below the menu bar")
+        XCTAssertEqual(origin(1, 0).x, 76, accuracy: 0.001, "one step")
+        XCTAssertEqual(origin(10, 10).y, 389, accuracy: 0.001, "halfway up")
+        XCTAssertEqual(origin(25, -1), origin(20, 0), "out of range steps are clamped")
+        XCTAssertEqual(origin(20, 0, CGSize(width: 1200, height: 40)).x, 0, "too wide: starts at the left edge")
+        XCTAssertEqual(origin(10, 20, CGSize(width: 200, height: 900)).y, 72, "too tall: stays at the bottom")
     }
 
     func testKeystrokesOnByDefaultAndOldOffIsNotCarriedOver() throws {

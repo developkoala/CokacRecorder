@@ -129,7 +129,7 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertTrue(request.showsMouseClicks, "click and drag indicator is on by default")
         XCTAssertTrue(request.capturesSystemAudio, "system sound is recorded by default")
         XCTAssertFalse(request.capturesMicrophone, "the microphone is off by default")
-        XCTAssertEqual(request.codec, .hevc, "HEVC by default")
+        XCTAssertEqual(request.codec, .h264, "H.264 by default")
         XCTAssertEqual(request.outputSize, PixelSize(width: 1662, height: 1080))
     }
 
@@ -289,6 +289,47 @@ final class RecordingCoordinatorTests: XCTestCase {
         h.disk.available = 100_000_000
         await h.waitForPhase(.idle)
         XCTAssertEqual(h.coordinator.feedback?.stopReason, .lowDiskSpace)
+    }
+
+    func testLowDiskStopReportsTheNumbersAndTheSavedRecording() async throws {
+        let h = try Harness()
+        h.coordinator.toggle()
+        await h.waitForRecording()
+        h.disk.available = 100_000_000
+        await h.waitForPhase(.idle)
+        await waitUntil { h.events.contains { if case .stoppedForLowDiskSpace = $0 { return true } else { return false } } }
+        guard case .stoppedForLowDiskSpace(let stop)? = h.events.last else { return XCTFail("\(h.events)") }
+        XCTAssertEqual(stop.availableBytes, 100_000_000)
+        XCTAssertEqual(stop.limitBytes, 300_000_000, "the default limit")
+        XCTAssertNotNil(stop.savedItem)
+        XCTAssertEqual(stop.savedURL, stop.savedItem.map { h.coordinator.store.url(for: $0) })
+        XCTAssertNil(stop.saveError)
+    }
+
+    func testFreeSpaceLimitComesFromSettings() async throws {
+        let h = try Harness()
+        h.settings.minimumFreeBytes = 2_000_000_000
+        h.disk.available = 3_000_000_000             // below 2 GB + headroom: refused
+        h.coordinator.toggle()
+        await h.waitForIdleOrFailed()
+        guard case .insufficientDiskSpace(_, let required) = h.lastFailure else { return XCTFail("\(h.coordinator.phase)") }
+        XCTAssertEqual(required, 2_000_000_000 + CoordinatorTiming().startHeadroomBytes)
+
+        h.disk.available = 5_000_000_000
+        h.coordinator.toggle()
+        await h.waitForRecording()
+        h.disk.available = 1_500_000_000             // above the old 300 MB, below the new limit
+        await h.waitForPhase(.idle)
+        XCTAssertEqual(h.coordinator.feedback?.stopReason, .lowDiskSpace)
+    }
+
+    func testUserStopSendsNoLowDiskEvent() async throws {
+        let h = try Harness()
+        h.coordinator.toggle()
+        await h.waitForRecording()
+        h.coordinator.toggle()
+        await h.waitForPhase(.idle)
+        XCTAssertFalse(h.events.contains { if case .stoppedForLowDiskSpace = $0 { return true } else { return false } })
     }
 
     func testInsufficientDiskRefusesToStart() async throws {

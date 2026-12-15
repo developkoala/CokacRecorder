@@ -59,7 +59,8 @@ final class ScreenRecordingService: ScreenRecording {
         configuration.captureMicrophone = request.capturesMicrophone && microphoneAllowed
         configuration.queueDepth = 6
 
-        // Step 4: MP4 with the chosen codec (HEVC by default), after checking this Mac offers it.
+        // Step 4: MP4 with the chosen codec (H.264 by default), after checking this Mac offers it.
+        // SCRecordingOutput takes only the codec and file type; macOS picks the bit rate.
         let outputConfiguration = SCRecordingOutputConfiguration()
         outputConfiguration.outputURL = request.outputURL
         log.notice("Output types: \(outputConfiguration.availableOutputFileTypes.map(\.rawValue).joined(separator: ","), privacy: .public); codecs: \(outputConfiguration.availableVideoCodecTypes.map(\.rawValue).joined(separator: ","), privacy: .public)")

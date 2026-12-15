@@ -143,24 +143,25 @@ https://developer.apple.com/account 에 로그인합니다.
     정상입니다. 그다음 화면 녹화(녹화 시작 시)와 입력 모니터링(키 입력 표시가 켜져 있을 때)
     권한을 허용합니다.
 
-(5) 다운로드 페이지(GitHub Pages)에 올리기
+(5) 다운로드 페이지(GitHub Pages)에 올리기 — make-dmg.sh 가 자동으로 합니다
     페이지는 저장소 최상위의 index.html, assets/, downloads/ 이고, GitHub Pages가 main 브랜치의
     최상위(/ (root))를 그대로 서비스합니다(.nojekyll 이 README 자동 변환을 끕니다).
-      a. 새 DMG를 downloads/ 로 복사하고, 이전 버전 DMG는 지웁니다.
-           cp build/CokacRecorder-<버전>.dmg downloads/
-           git rm downloads/CokacRecorder-<이전 버전>.dmg
-         (지운 파일도 git 이력에는 남습니다. 저장소가 커지지 않게 최신 DMG 하나만 둡니다.)
-      b. 크기와 SHA-256 확인:
-           stat -f %z build/CokacRecorder-<버전>.dmg
-           shasum -a 256 build/CokacRecorder-<버전>.dmg
-      c. index.html 의 RELEASE 블록(스크립트 맨 위)을 고칩니다.
-           version: "<버전>",
-           file: "downloads/CokacRecorder-<버전>.dmg",
-           bytes: <b의 크기>,
-           sha256: "<b의 SHA-256>",
+    make-dmg.sh 는 빌드 전에 먼저 확인합니다. 하나라도 걸리면 오래 걸리는 빌드를 하지 않고 멈춥니다.
+      - Info.plist 와 project.yml 의 버전·빌드 번호가 같은지
+      - 버전과 빌드 번호가 downloads/release.json(지금 페이지에 올라간 것)보다 큰지
+        (같은 버전을 다시 올리려면 ALLOW_SAME_VERSION=1 scripts/make-dmg.sh)
+    그다음 테스트(swift test, 건너뛰려면 SKIP_TESTS=1), 빌드, 서명, DMG, 공증을 하고,
+    성공하면 아래 두 파일을 새로 씁니다.
+      downloads/CokacRecorder.dmg   배포할 DMG. 이름에 버전이 없어 매번 같은 파일을 덮어씁니다.
+      downloads/release.json        버전, 빌드 번호, 크기(바이트), SHA-256. 페이지가 이 파일을 읽어 표시합니다.
+    두 파일은 임시 이름으로 쓴 뒤 바꿔치기하므로, 중간에 실패해도 반쯤 쓰인 파일이 남지 않습니다.
+    마지막에 커밋할 명령을 출력합니다.
+    그래서 배포할 때 index.html 은 고치지 않습니다. 받는 사람의 컴퓨터에는
+    CokacRecorder-<버전>.dmg 이름으로 저장됩니다.
+    (이전 DMG도 git 이력에는 남습니다. downloads/ 에는 최신 DMG 하나만 둡니다.)
 
 (6) 커밋하고 올리기
-      git add Sources/QuickRecord/Resources/Info.plist project.yml index.html downloads
+      git add Sources/QuickRecord/Resources/Info.plist project.yml downloads
       git commit -m "Release <버전>"
       git push
     push하면 몇 분 안에 페이지가 새 버전으로 바뀝니다.

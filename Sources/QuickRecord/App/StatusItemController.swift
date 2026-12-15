@@ -219,6 +219,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let quit = action(L(ko: "CokacRecorder 종료", en: "Quit CokacRecorder", ja: "CokacRecorderを終了", zh: "退出 CokacRecorder"), #selector(quit))
         quit.keyEquivalent = "q"
         menu.addItem(quit)
+
+        menu.addItem(.separator())
+        menu.addItem(action(L(ko: "코드깎는노인 유튜브채널", en: "CodingArtisan on YouTube",
+                              ja: "CodingArtisan YouTubeチャンネル", zh: "CodingArtisan YouTube 频道"),
+                            #selector(openYouTubeChannel)))
     }
 
     private func statusLine(for phase: RecordingPhase) -> String {
@@ -318,6 +323,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func deleteItem(_ sender: Any?) {
         guard let item = item(from: sender) else { return }
         coordinator.delete(item)
+    }
+
+    @objc private func openYouTubeChannel() {
+        guard let url = URL(string: "https://www.youtube.com/@CodingArtisan") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func openFolder() {

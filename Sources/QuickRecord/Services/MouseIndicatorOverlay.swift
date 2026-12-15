@@ -9,7 +9,9 @@ private let log = Logger(subsystem: "com.cokac.CokacRecorder", category: "InputO
 /// - clicks and drags: a ring where a button goes down (left and right in different
 ///   colours), a circle that follows the cursor while the button is held, the drag path
 ///   as a line, and the words Click / Drag / Drop;
-/// - keys (when turned on in settings): every key pressed, in a row at the bottom.
+/// - keys (when turned on in settings): every key pressed, in a row at the place chosen
+///   in settings (bottom centre by default), led by a keyboard symbol and with each new
+///   key pressed in briefly, so the row is not taken for a caption.
 ///
 /// Driven by input events only. Mouse events come from a global monitor, which needs no
 /// permission. Keys come from a listen-only event tap, which needs Input Monitoring;
@@ -74,6 +76,10 @@ final class MouseIndicatorOverlay {
         window.setFrame(screen.frame, display: false)
         let view = IndicatorView(frame: NSRect(origin: .zero, size: screen.frame.size))
         view.setScale(screen.backingScaleFactor)
+        view.keyPosition = settings.settings.keystrokePosition
+        view.keyFontSize = CGFloat(settings.settings.keystrokeFontSize)
+        // The menu bar's height on this display, so a row at the top stays below it.
+        view.keyTopInset = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
         window.contentView = view
         window.orderFrontRegardless()
         Self.overlayWindowNumbers.insert(window.windowNumber)
@@ -223,8 +229,12 @@ private final class IndicatorView: NSView {
     /// The row of keys at the bottom centre.
     private let keyRow = CALayer()
     private var strip = KeystrokeStrip()
-    private let keyFont = NSFont.monospacedSystemFont(ofSize: 22, weight: .bold)
-    private static let keyRowBottom: CGFloat = 72
+    /// The caps' spacing, padding and corners were drawn for 22 pt text and scale with it.
+    private static let baseKeyFontSize: CGFloat = 22
+    var keyFontSize: CGFloat = 22
+    private var keyFont: NSFont { NSFont.monospacedSystemFont(ofSize: keyFontSize, weight: .bold) }
+    var keyPosition: KeystrokePosition = .bottomCenter
+    var keyTopInset: CGFloat = 0
     /// How long the row stays after the last key before it fades (seconds): a display
     /// duration so the keys can be read in the video, not part of any decision.
     private static let keyHold: CFTimeInterval = 1.5
@@ -262,7 +272,7 @@ private final class IndicatorView: NSView {
         labelGroup.anchorPoint = .zero
 
         keyRow.opacity = 0
-        keyRow.anchorPoint = CGPoint(x: 0.5, y: 0)
+        keyRow.anchorPoint = .zero
         for group in [trailGroup, pressGroup, labelGroup, keyRow] {
             group.opacity = 0
             group.shadowColor = NSColor.black.cgColor
@@ -322,52 +332,102 @@ private final class IndicatorView: NSView {
         CATransaction.commit()
     }
 
-    /// One cap per token, in the same white-outline / black-pill style as the mouse label.
+    /// The row: a keyboard cap first, so the row reads as keys pressed and not as a
+    /// caption, then one cap per token, in the same white-outline / black-pill style as
+    /// the mouse label. The cap the last key changed is pressed in briefly.
     private func layoutKeyRow() {
         keyRow.sublayers?.forEach { $0.removeFromSuperlayer() }
-        let gap: CGFloat = 8
-        let outline: CGFloat = 2
-        let padding = NSSize(width: 12, height: 6)
+        let font = keyFont
+        let k = keyFontSize / Self.baseKeyFontSize
+        let gap: CGFloat = 8 * k
+        // Every cap is as tall as a line of text, so the icon cap matches the others.
+        let lineHeight = ceil(NSAttributedString(string: "Ag", attributes: [.font: font]).size().height)
         var x: CGFloat = 0
         var height: CGFloat = 0
+        var lastCap: CALayer?
+
+        func place(_ cap: CALayer) {
+            cap.frame.origin = CGPoint(x: x, y: 0)
+            keyRow.addSublayer(cap)
+            x += cap.frame.width + gap
+            height = max(height, cap.frame.height)
+            lastCap = cap
+        }
+
+        place(keyboardCap(lineHeight: lineHeight, k: k))
         for token in strip.tokens {
             let title: String
             switch token {
             case .text(let typed): title = typed.replacingOccurrences(of: " ", with: "␣")
             case .key(let name): title = name
             }
-            let text = NSAttributedString(string: title, attributes: [.font: keyFont])
-            let textSize = NSSize(width: ceil(text.size().width), height: ceil(text.size().height))
-            let pill = NSSize(width: textSize.width + padding.width * 2, height: textSize.height + padding.height * 2)
-            let cap = CALayer()
-            cap.frame = CGRect(x: x, y: 0, width: pill.width + outline * 2, height: pill.height + outline * 2)
-            cap.backgroundColor = NSColor.white.cgColor
-            cap.cornerRadius = 10
-            let inner = CALayer()
-            inner.frame = CGRect(x: outline, y: outline, width: pill.width, height: pill.height)
-            inner.backgroundColor = NSColor.black.withAlphaComponent(0.85).cgColor
-            inner.cornerRadius = 8
-            if case .key = token {
-                inner.borderColor = NSColor.systemOrange.cgColor
-                inner.borderWidth = 2
-            }
+            let text = NSAttributedString(string: title, attributes: [.font: font])
+            let textSize = NSSize(width: ceil(text.size().width), height: lineHeight)
             let label = CATextLayer()
             label.string = title
-            label.font = keyFont
-            label.fontSize = keyFont.pointSize
+            label.font = font
+            label.fontSize = font.pointSize
             label.foregroundColor = NSColor.white.cgColor
             label.alignmentMode = .center
-            label.frame = CGRect(x: padding.width, y: padding.height, width: textSize.width, height: textSize.height)
-            for l in [cap, inner, label] { l.contentsScale = scale }
-            inner.addSublayer(label)
-            cap.addSublayer(inner)
-            keyRow.addSublayer(cap)
-            x += cap.frame.width + gap
-            height = max(height, cap.frame.height)
+            let bordered: Bool
+            if case .key = token { bordered = true } else { bordered = false }
+            place(makeCap(around: label, contentSize: textSize, bordered: bordered, k: k))
         }
         let width = max(0, x - gap)
         keyRow.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        keyRow.position = CGPoint(x: bounds.midX, y: Self.keyRowBottom)
+        keyRow.position = keyPosition.rowOrigin(rowSize: keyRow.bounds.size, in: bounds, topInset: keyTopInset)
+        if let lastCap { press(lastCap) }
+    }
+
+    /// A cap holding `content`: white outline, black pill, an orange border for keys.
+    private func makeCap(around content: CALayer, contentSize: NSSize, bordered: Bool, k: CGFloat) -> CALayer {
+        let outline: CGFloat = max(1, 2 * k)
+        let padding = NSSize(width: 12 * k, height: 6 * k)
+        let pill = NSSize(width: contentSize.width + padding.width * 2, height: contentSize.height + padding.height * 2)
+        let cap = CALayer()
+        cap.frame = CGRect(x: 0, y: 0, width: pill.width + outline * 2, height: pill.height + outline * 2)
+        cap.backgroundColor = NSColor.white.cgColor
+        cap.cornerRadius = 10 * k
+        let inner = CALayer()
+        inner.frame = CGRect(x: outline, y: outline, width: pill.width, height: pill.height)
+        inner.backgroundColor = NSColor.black.withAlphaComponent(0.85).cgColor
+        inner.cornerRadius = 8 * k
+        if bordered {
+            inner.borderColor = NSColor.systemOrange.cgColor
+            inner.borderWidth = max(1, 2 * k)
+        }
+        content.frame = CGRect(x: padding.width, y: padding.height, width: contentSize.width, height: contentSize.height)
+        for l in [cap, inner, content] { l.contentsScale = scale }
+        inner.addSublayer(content)
+        cap.addSublayer(inner)
+        return cap
+    }
+
+    /// The first cap: a white keyboard symbol, sized to the text.
+    private func keyboardCap(lineHeight: CGFloat, k: CGFloat) -> CALayer {
+        let icon = CALayer()
+        let config = NSImage.SymbolConfiguration(pointSize: keyFontSize, weight: .bold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+        let image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        icon.contents = image
+        icon.contentsGravity = .resizeAspect
+        let aspect = image.map { $0.size.width / max($0.size.height, 1) } ?? 1.5
+        let size = NSSize(width: ceil(lineHeight * 0.8 * aspect), height: lineHeight)
+        return makeCap(around: icon, contentSize: size, bordered: false, k: k)
+    }
+
+    /// Presses a cap in and lets it spring back, so each key shows the moment it is hit.
+    private func press(_ cap: CALayer) {
+        // Scale about the cap's centre: move the anchor without moving the cap.
+        let frame = cap.frame
+        cap.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        cap.frame = frame
+        let squash = CAKeyframeAnimation(keyPath: "transform.scale")
+        squash.values = [1, 0.86, 1.04, 1]
+        squash.keyTimes = [0, 0.3, 0.7, 1]
+        squash.duration = 0.18
+        cap.add(squash, forKey: "press")
     }
 
     // MARK: Mouse

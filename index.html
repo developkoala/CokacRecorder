@@ -182,19 +182,19 @@
   <footer>
     <div class="row">
       <div><span id="footVersion"></span> · <a id="repoLink" href="#" hidden>GitHub</a></div>
-      <div>SHA-256 <code id="sha"></code></div>
+      <div id="shaRow" hidden>SHA-256 <code id="sha"></code></div>
     </div>
   </footer>
 </div>
 
 <script>
-// ---- Release info: update these when publishing a new DMG (see BUILD_AND_RELEASE.txt) ----
-const RELEASE = {
-  version: "0.2.0",
-  file: "downloads/CokacRecorder-0.2.0.dmg",
-  bytes: 2698836,
-  sha256: "68cac63c79e6297870957da3da7a442ac5ab75f4a8a13f96bf5d85387ddec2d0",
-};
+// ---- Release info ----
+// The DMG always has the same name, and scripts/make-dmg.sh writes its version, size and
+// SHA-256 to downloads/release.json, so this page never changes for a release
+// (see BUILD_AND_RELEASE.txt). Until that file loads, or if it can't, the page shows no
+// version, size or checksum; the download still works.
+const DMG_FILE = "downloads/CokacRecorder.dmg";
+let RELEASE = null;
 
 const T = {
   ko: {
@@ -212,7 +212,7 @@ const T = {
       ["🖱️", "클릭·드래그 표시", "누른 위치에 원과 링, 드래그 경로, Click · Drag · Drop 글자가 영상에 남습니다. 어떤 배경에서도 보이는 두 겹 테두리입니다."],
       ["🔤", "키 입력 표시", "누른 키와 단축키를 화면 아래에 보여 줍니다. 비밀번호 입력란의 키는 macOS가 넘겨주지 않아 표시되지 않습니다."],
       ["🔊", "시스템 소리 · 마이크", "앱과 브라우저 소리를 함께 녹음합니다. 마이크는 원할 때만 켭니다."],
-      ["🎞️", "HEVC 또는 H.264", "기본은 용량이 작은 HEVC, 호환성이 필요하면 H.264. 해상도와 프레임 레이트도 고를 수 있습니다."],
+      ["🎞️", "H.264 또는 HEVC", "기본은 어디서나 재생되는 H.264, 4K보다 큰 화면을 원본 그대로 녹화하려면 HEVC. 해상도와 프레임 레이트도 고를 수 있습니다."],
       ["🖥️", "여러 모니터", "녹화를 시작할 때 마우스가 있는 모니터를 녹화합니다. Retina와 세로 모니터도 비율 그대로."],
       ["🧹", "자동 정리", "기간과 용량 기준으로 오래된 영상을 정리합니다. 고정한 영상과 클립보드에 있는 영상은 지우지 않습니다. 끌 수도 있습니다."],
       ["🌐", "4개 언어", "한국어, English, 日本語, 中文. macOS 언어를 따라 자동으로 바뀝니다."],
@@ -258,7 +258,7 @@ const T = {
       ["🖱️", "Clicks and drags", "A circle and ring where you click, the drag path, and Click · Drag · Drop labels — outlined to show on any background."],
       ["🔤", "Keystrokes", "Keys and shortcuts you press show at the bottom of the screen. Keys typed into password fields are never passed on by macOS."],
       ["🔊", "System sound · microphone", "Records what apps and the browser play. Turn the microphone on only when you want it."],
-      ["🎞️", "HEVC or H.264", "Smaller HEVC files by default, H.264 when you need compatibility. Choose resolution and frame rate too."],
+      ["🎞️", "H.264 or HEVC", "H.264 by default, which plays everywhere; HEVC to record screens larger than 4K at full size. Choose resolution and frame rate too."],
       ["🖥️", "Multiple displays", "Records the display under the mouse when you start. Retina and portrait displays keep their proportions."],
       ["🧹", "Automatic cleanup", "Old recordings are removed by age and size. Pinned ones and the one on the clipboard are kept. You can turn it off."],
       ["🌐", "Four languages", "한국어, English, 日本語, 中文 — follows the macOS language."],
@@ -304,7 +304,7 @@ const T = {
       ["🖱️", "クリック・ドラッグ表示", "押した位置の円とリング、ドラッグの軌跡、Click · Drag · Drop の文字が動画に残ります。どんな背景でも見える二重の縁取り。"],
       ["🔤", "キー入力表示", "押したキーやショートカットを画面下部に表示。パスワード欄のキーはmacOSが渡さないため表示されません。"],
       ["🔊", "システムの音・マイク", "アプリやブラウザの音を一緒に録音。マイクは必要なときだけオンに。"],
-      ["🎞️", "HEVCまたはH.264", "標準は容量の小さいHEVC、互換性が必要ならH.264。解像度とフレームレートも選べます。"],
+      ["🎞️", "H.264またはHEVC", "標準はどこでも再生できるH.264、4Kより大きい画面を元のまま録画するならHEVC。解像度とフレームレートも選べます。"],
       ["🖥️", "複数ディスプレイ", "録画開始時にマウスのあるディスプレイを録画。Retinaや縦向きも比率そのまま。"],
       ["🧹", "自動整理", "期間と容量で古い録画を整理。固定した録画とクリップボード上の録画は残します。オフにもできます。"],
       ["🌐", "4言語", "한국어、English、日本語、中文。macOSの言語に合わせて自動で切り替わります。"],
@@ -350,7 +350,7 @@ const T = {
       ["🖱️", "点击与拖动", "点击处的圆圈和圆环、拖动路径以及 Click · Drag · Drop 文字会留在视频中，双层描边在任何背景上都清晰。"],
       ["🔤", "按键显示", "在屏幕底部显示按下的键和快捷键。密码输入框中的按键不会由 macOS 传出，因此不会显示。"],
       ["🔊", "系统声音 · 麦克风", "同时录制应用和浏览器的声音。麦克风只在需要时开启。"],
-      ["🎞️", "HEVC 或 H.264", "默认使用文件更小的 HEVC，需要兼容性时选 H.264。也可选择分辨率和帧率。"],
+      ["🎞️", "H.264 或 HEVC", "默认使用到处都能播放的 H.264；要按原尺寸录制大于 4K 的屏幕时选 HEVC。也可选择分辨率和帧率。"],
       ["🖥️", "多显示器", "开始录制时录制鼠标所在的显示器。Retina 和竖屏显示器保持原比例。"],
       ["🧹", "自动清理", "按时间和容量清理旧录制。已固定的和剪贴板中的录制会保留。也可以关闭。"],
       ["🌐", "四种语言", "한국어、English、日本語、中文，跟随 macOS 语言自动切换。"],
@@ -401,9 +401,9 @@ function render(lang) {
   document.documentElement.lang = { ko: "ko", en: "en", ja: "ja", zh: "zh-Hans" }[lang];
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t[el.dataset.i18n]; });
   document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t[el.dataset.i18nHtml]; });
-  const mb = (RELEASE.bytes / 1e6).toFixed(1) + " MB";
+  const releaseMeta = RELEASE ? [t.metaVersion(RELEASE.version), (RELEASE.bytes / 1e6).toFixed(1) + " MB"] : [];
   document.getElementById("meta").innerHTML =
-    [t.metaVersion(RELEASE.version), mb, t.metaReq, t.metaArch, t.metaNotarized].map(s => `<span>${s}</span>`).join("");
+    [...releaseMeta, t.metaReq, t.metaArch, t.metaNotarized].map(s => `<span>${s}</span>`).join("");
   document.getElementById("features").innerHTML = t.features
     .map(([ico, h, p]) => `<div class="feature"><div class="ico" aria-hidden="true">${ico}</div><h3>${h}</h3><p>${p}</p></div>`).join("");
   const list = (id, items) => { document.getElementById(id).innerHTML = items.map(i => `<li>${i}</li>`).join(""); };
@@ -411,14 +411,13 @@ function render(lang) {
   list("perms", t.perms);
   list("privacy", t.privacy);
   list("reqs", t.reqs);
-  document.getElementById("footVersion").textContent = t.footVersion(RELEASE.version);
+  document.getElementById("footVersion").textContent = RELEASE ? t.footVersion(RELEASE.version) : "CokacRecorder";
   document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
 }
 
 const dl = document.getElementById("download");
-dl.href = RELEASE.file;
-dl.setAttribute("download", RELEASE.file.split("/").pop());
-document.getElementById("sha").textContent = RELEASE.sha256;
+dl.href = DMG_FILE;
+dl.setAttribute("download", "CokacRecorder.dmg");
 
 // On <user>.github.io/<repo>/, link back to the repository.
 (function () {
@@ -433,9 +432,24 @@ document.getElementById("sha").textContent = RELEASE.sha256;
 
 document.querySelectorAll(".langs button").forEach(b => b.addEventListener("click", () => {
   localStorage.setItem("lang", b.dataset.lang);
-  render(b.dataset.lang);
+  currentLang = b.dataset.lang;
+  render(currentLang);
 }));
-render(detectLanguage());
+let currentLang = detectLanguage();
+render(currentLang);
+
+fetch("downloads/release.json", { cache: "no-cache" })
+  .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+  .then(info => {
+    if (typeof info.version !== "string" || typeof info.bytes !== "number" || typeof info.sha256 !== "string") return;
+    RELEASE = info;
+    // Saved with the version in its name, so downloads of different releases stay apart.
+    dl.setAttribute("download", `CokacRecorder-${info.version}.dmg`);
+    document.getElementById("sha").textContent = info.sha256;
+    document.getElementById("shaRow").hidden = false;
+    render(currentLang);
+  })
+  .catch(err => console.warn("Release info not loaded:", err));
 </script>
 </body>
 </html>

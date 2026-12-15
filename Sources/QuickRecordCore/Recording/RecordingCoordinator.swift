@@ -6,8 +6,10 @@ public struct CoordinatorTiming: Sendable {
     public var monitorInterval: TimeInterval = 1
     public var successFeedbackDuration: TimeInterval = 2
     public var failureDisplayDuration: TimeInterval = 5
-    public var minimumFreeBytesToStart: Int64 = 1_500_000_000
-    public var minimumFreeBytesWhileRecording: Int64 = 300_000_000
+    /// Starting needs this much free space on top of the stop limit set in settings
+    /// (`AppSettings.minimumFreeBytes`): with the default 300 MB limit, 1.5 GB, as before
+    /// the limit could be set.
+    public var startHeadroomBytes: Int64 = 1_200_000_000
 
     public init() {}
 }
@@ -59,6 +61,8 @@ public final class RecordingCoordinator {
     }
 
     private var active: Active?
+    /// Set when the free-space monitor stops a recording, reported once saving is done.
+    private var pendingLowDiskStop: LowDiskSpaceStop?
     private var monitorTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
     private var failureTask: Task<Void, Never>?
@@ -166,8 +170,9 @@ public final class RecordingCoordinator {
                 return fail(.storageLimitExceeded(usedBytes: plan.remainingBytes, limitBytes: settings.maxStorageBytes))
             }
         }
-        if let free = disk.availableBytes(for: store.rootDirectory), free < timing.minimumFreeBytesToStart {
-            return fail(.insufficientDiskSpace(availableBytes: free, requiredBytes: timing.minimumFreeBytesToStart))
+        let requiredToStart = settings.minimumFreeBytes + timing.startHeadroomBytes
+        if let free = freeBytes(), free < requiredToStart {
+            return fail(.insufficientDiskSpace(availableBytes: free, requiredBytes: requiredToStart))
         }
 
         let cursor = displays.cursorLocation()
@@ -246,8 +251,10 @@ public final class RecordingCoordinator {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 guard let self, !Task.isCancelled else { return }
                 guard self.active?.info.id == sessionID, self.phase.isRecording else { return }
-                if let free = self.disk.availableBytes(for: self.store.rootDirectory),
-                   free < self.timing.minimumFreeBytesWhileRecording {
+                // Read every tick, so a limit changed during a recording applies at once.
+                let limit = self.settings().minimumFreeBytes
+                if let low = self.lowestFreeSpace(), low.bytes < limit {
+                    self.pendingLowDiskStop = LowDiskSpaceStop(availableBytes: low.bytes, limitBytes: limit, volume: low.url)
                     self.requestStop(.lowDiskSpace)
                     return
                 }
@@ -267,7 +274,24 @@ public final class RecordingCoordinator {
         monitorTask?.cancel()
         monitorTask = nil
         phase = .finalizing
-        Task { await performStop(active, reason: reason) }
+        Task {
+            await performStop(active, reason: reason)
+            reportLowDiskStop()
+        }
+    }
+
+    /// After a stop for low disk space: one event with the numbers and how saving went,
+    /// for a window the user can't miss.
+    private func reportLowDiskStop() {
+        guard var stop = pendingLowDiskStop else { return }
+        pendingLowDiskStop = nil
+        if case .failed(let error) = phase {
+            stop.saveError = error
+        } else if let feedback, feedback.stopReason == .lowDiskSpace {
+            stop.savedItem = feedback.item
+            stop.savedURL = store.url(for: feedback.item)
+        }
+        onEvent?(.stoppedForLowDiskSpace(stop))
     }
 
     private func performStop(_ active: Active, reason: StopReason) async {
@@ -410,6 +434,28 @@ public final class RecordingCoordinator {
     public func delete(_ item: RecordingItem) {
         store.delete(id: item.id)
         notifyChange()
+    }
+
+    /// Where finished recordings go: a folder the user chose, or nil for the default.
+    /// Refused while a recording is being made or saved, so it lands in one folder.
+    /// Recordings already saved stay in the folder they were saved in.
+    public func setRecordingsFolder(_ folder: URL?) throws {
+        guard phase.acceptsStart else { throw RecordingStore.FolderError.busy }
+        try store.useRecordingsDirectory(folder)
+        notifyChange()
+    }
+
+    /// Free space for a recording: it is written under the root (InProgress) and then
+    /// moved to the recordings folder, which may be on another volume. The smaller one.
+    private func freeBytes() -> Int64? {
+        lowestFreeSpace()?.bytes
+    }
+
+    /// The fuller of the two places, and which one it is.
+    private func lowestFreeSpace() -> (bytes: Int64, url: URL)? {
+        [store.rootDirectory, store.recordingsDirectory]
+            .compactMap { url in disk.availableBytes(for: url).map { (bytes: $0, url: url) } }
+            .min { $0.bytes < $1.bytes }
     }
 
     @discardableResult

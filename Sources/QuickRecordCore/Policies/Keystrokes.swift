@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
+// CGRect's minX, maxX, midX, minY, maxY come from CoreGraphics on macOS
+// (on Linux, Foundation has them).
+import CoreGraphics
+#endif
 
 /// One key press as shown on screen.
 public enum KeystrokeToken: Equatable, Sendable {
@@ -66,5 +71,57 @@ public struct KeystrokeStrip: Equatable, Sendable {
 
     public mutating func clear() {
         tokens.removeAll()
+    }
+}
+
+/// Where the row of keys sits on the recorded display, in steps along each axis:
+/// horizontal 0 is the left edge, `steps` the right edge; vertical 0 is the bottom,
+/// `steps` the top (below the menu bar). `steps` is even, so the middle step centres
+/// the row.
+public struct KeystrokePosition: Codable, Equatable, Hashable, Sendable {
+    /// 20 steps per axis (the user's decision, 2026-12-15): 21 places, from 0 to 20.
+    public static let steps = 20
+    /// Bottom centre, where the row was before it could be moved.
+    public static let bottomCenter = KeystrokePosition(horizontal: steps / 2, vertical: 0)
+
+    public var horizontal: Int
+    public var vertical: Int
+
+    public init(horizontal: Int, vertical: Int) {
+        self.horizontal = horizontal
+        self.vertical = vertical
+    }
+
+    /// Steps outside 0...steps (an edited file) brought back in range.
+    public func clamped() -> KeystrokePosition {
+        KeystrokePosition(horizontal: min(max(horizontal, 0), Self.steps),
+                          vertical: min(max(vertical, 0), Self.steps))
+    }
+
+    /// Space between the row and the bottom edge at vertical 0, as the row has always had.
+    public static let bottomMargin: CGFloat = 72
+    /// Space between the row and the menu bar at the top step.
+    public static let topMargin: CGFloat = 24
+    /// Space between the row and the left or right edge at the outer steps.
+    public static let sideMargin: CGFloat = 40
+
+    /// The row's lower-left corner, in a bottom-left-origin space (AppKit, Core Animation).
+    /// Each step moves the row by an equal share of the room left between the margins.
+    /// - Parameters:
+    ///   - rowSize: the row's size.
+    ///   - bounds: the display, in the overlay's coordinates.
+    ///   - topInset: the menu bar's height on that display, so a top row stays below it.
+    /// A row wider than the room starts at the left edge; one taller sits at the bottom margin.
+    public func rowOrigin(rowSize: CGSize, in bounds: CGRect, topInset: CGFloat) -> CGPoint {
+        let p = clamped()
+        let left = bounds.minX + Self.sideMargin
+        let right = bounds.maxX - Self.sideMargin - rowSize.width
+        let bottom = bounds.minY + Self.bottomMargin
+        let top = bounds.maxY - topInset - Self.topMargin - rowSize.height
+        let fx = CGFloat(p.horizontal) / CGFloat(Self.steps)
+        let fy = CGFloat(p.vertical) / CGFloat(Self.steps)
+        let x = left + (right - left) * fx
+        let y = bottom + max(0, top - bottom) * fy
+        return CGPoint(x: max(bounds.minX, x), y: y)
     }
 }

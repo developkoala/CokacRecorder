@@ -5,14 +5,22 @@ import QuickRecordCore
 import ServiceManagement
 import SwiftUI
 
+enum SettingsTab: Hashable {
+    case general, hotkey, recording, storage
+}
+
 /// State behind the settings and onboarding windows.
 @MainActor
 final class SettingsModel: ObservableObject {
+    @Published var selectedTab: SettingsTab = .general
     @Published private(set) var settings: AppSettings
     @Published var hotkeyError: String?
     @Published var isCapturingHotkey = false
     @Published private(set) var usedBytes: Int64 = 0
     @Published private(set) var recordingCount = 0
+    /// Where finished recordings go now (the store's folder).
+    @Published private(set) var recordingsFolder = URL(fileURLWithPath: "/")
+    @Published var recordingsFolderError: String?
     @Published private(set) var hasPermission = false
     @Published private(set) var hasInputMonitoring = false
     @Published private(set) var microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -64,6 +72,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func refreshStorage() {
+        recordingsFolder = coordinator.store.recordingsDirectory
         coordinator.store.pruneMissingFiles()
         usedBytes = coordinator.store.totalBytes
         recordingCount = coordinator.store.items.count
@@ -131,6 +140,45 @@ final class SettingsModel: ObservableObject {
     /// The real check through ScreenCaptureKit.
     func probePermission() {
         Task { hasPermission = await permission.probe() }
+    }
+
+    // MARK: Recordings folder
+
+    /// A folder was chosen in settings, but recordings go to the default folder because
+    /// it could not be used at launch (an unplugged drive, a deleted folder).
+    var isRecordingsFolderUnavailable: Bool {
+        settings.recordingsFolderPath != nil && !coordinator.store.usesCustomDirectory
+    }
+
+    /// Asks for a folder and saves new recordings there.
+    func chooseRecordingsFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = coordinator.store.recordingsDirectory
+        panel.prompt = L(ko: "선택", en: "Choose", ja: "選択", zh: "选择")
+        panel.message = L(ko: "새 녹화를 저장할 폴더를 고르세요.", en: "Choose the folder for new recordings.", ja: "新しい録画を保存するフォルダを選んでください。", zh: "请选择保存新录制的文件夹。")
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setRecordingsFolder(url)
+    }
+
+    /// Back to the default folder in Application Support.
+    func useDefaultRecordingsFolder() {
+        setRecordingsFolder(nil)
+    }
+
+    private func setRecordingsFolder(_ url: URL?) {
+        do {
+            try coordinator.setRecordingsFolder(url)
+            update { $0.recordingsFolderPath = url?.standardizedFileURL.path }
+            recordingsFolderError = nil
+        } catch {
+            recordingsFolderError = String(describing: error)
+        }
+        refreshStorage()
     }
 
     func applyRetentionNow() {

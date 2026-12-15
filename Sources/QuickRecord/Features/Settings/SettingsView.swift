@@ -7,15 +7,19 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        TabView {
+        TabView(selection: $model.selectedTab) {
             GeneralSettings(model: model)
                 .tabItem { Label(L(ko: "일반", en: "General", ja: "一般", zh: "通用"), systemImage: "gearshape") }
+                .tag(SettingsTab.general)
             HotkeySettings(model: model)
                 .tabItem { Label(L(ko: "단축키", en: "Shortcut", ja: "ショートカット", zh: "快捷键"), systemImage: "keyboard") }
+                .tag(SettingsTab.hotkey)
             RecordingSettings(model: model)
                 .tabItem { Label(L(ko: "녹화", en: "Recording", ja: "録画", zh: "录制"), systemImage: "record.circle") }
+                .tag(SettingsTab.recording)
             StorageSettings(model: model)
                 .tabItem { Label(L(ko: "저장소", en: "Storage", ja: "ストレージ", zh: "存储"), systemImage: "internaldrive") }
+                .tag(SettingsTab.storage)
         }
         .frame(width: 520, height: 400)
         .padding()
@@ -158,10 +162,10 @@ private struct RecordingSettings: View {
                 Picker(L(ko: "코덱", en: "Codec", ja: "コーデック", zh: "编码"), selection: model.binding(\.videoCodec)) {
                     ForEach(VideoCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Text(L(ko: "HEVC는 같은 화질에서 파일이 더 작습니다. 받는 쪽의 앱·브라우저·Windows가 HEVC를 재생하지 못하면 H.264를 고르세요.",
-                       en: "HEVC makes smaller files at the same quality. Choose H.264 if the app, browser or Windows PC on the other end can't play HEVC.",
-                       ja: "HEVCは同じ画質でファイルが小さくなります。受け取る側のアプリ・ブラウザ・WindowsでHEVCを再生できない場合はH.264を選んでください。",
-                       zh: "HEVC 在相同画质下文件更小。如果对方的应用、浏览器或 Windows 无法播放 HEVC，请选择 H.264。"))
+                Text(L(ko: "H.264는 거의 모든 곳에서 재생됩니다. HEVC는 일부 앱·브라우저·Windows에서 재생되지 않을 수 있고, 녹화 방식상 macOS가 화질을 정하기 때문에 파일이 더 작아지지도 않습니다. HEVC는 원본 해상도가 4096×2304보다 클 때 그대로 녹화하려는 경우에 고르세요.",
+                       en: "H.264 plays almost everywhere. HEVC may not play in some apps, browsers or on Windows, and because macOS sets the quality when recording, its files are not smaller either. Choose HEVC to record an original resolution above 4096×2304 as it is.",
+                       ja: "H.264はほぼどこでも再生できます。HEVCは一部のアプリ・ブラウザ・Windowsで再生できない場合があり、録画の仕組み上macOSが画質を決めるため、ファイルが小さくなるわけでもありません。4096×2304を超える元の解像度のまま録画したい場合にHEVCを選んでください。",
+                       zh: "H.264 几乎在任何地方都能播放。HEVC 在部分应用、浏览器或 Windows 上可能无法播放，而且由于录制时由 macOS 决定画质，文件也不会更小。如需按原始分辨率录制超过 4096×2304 的画面，请选择 HEVC。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -207,7 +211,10 @@ private struct RecordingSettings: View {
                     get: { model.settings.showsKeystrokes },
                     set: { model.setShowsKeystrokes($0) }
                 ))
-                Text(L(ko: "녹화 중 누른 키를 화면 아래 가운데에 표시합니다. 입력한 글자는 이어서 보이고, ⌘C 같은 단축키와 ↩ ⌫ ⎋ 같은 특수 키는 따로 표시됩니다. 입력한 내용이 영상에 그대로 남으니 공유할 때 주의하세요. 비밀번호 입력란에 친 키는 macOS가 넘겨주지 않아 표시되지 않습니다.", en: "Shows the keys you press while recording at the bottom centre of the screen. Typed text runs together; shortcuts like ⌘C and keys like ↩ ⌫ ⎋ get their own caps. What you type stays in the video, so take care when sharing it. Keys typed into password fields are not passed on by macOS and never show.", ja: "録画中に押したキーを画面下部中央に表示します。入力した文字は続けて表示され、⌘Cのようなショートカットや ↩ ⌫ ⎋ のような特殊キーは個別に表示されます。入力内容はそのまま動画に残るため、共有する際はご注意ください。パスワード欄に入力したキーはmacOSが渡さないため表示されません。", zh: "录制时会在屏幕底部中央显示按下的键。输入的文字连续显示，⌘C 等快捷键和 ↩ ⌫ ⎋ 等特殊键单独显示。输入内容会保留在视频中，分享时请注意。在密码输入框中输入的按键不会由 macOS 传出，因此不会显示。"))
+                if model.settings.showsKeystrokes {
+                    KeystrokeDisplaySettings(model: model)
+                }
+                Text(L(ko: "녹화 중 누른 키를 고른 위치에 표시합니다. 입력한 글자는 이어서 보이고, ⌘C 같은 단축키와 ↩ ⌫ ⎋ 같은 특수 키는 따로 표시됩니다. 입력한 내용이 영상에 그대로 남으니 공유할 때 주의하세요. 비밀번호 입력란에 친 키는 macOS가 넘겨주지 않아 표시되지 않습니다.", en: "Shows the keys you press while recording at the chosen place on the screen. Typed text runs together; shortcuts like ⌘C and keys like ↩ ⌫ ⎋ get their own caps. What you type stays in the video, so take care when sharing it. Keys typed into password fields are not passed on by macOS and never show.", ja: "録画中に押したキーを選んだ位置に表示します。入力した文字は続けて表示され、⌘Cのようなショートカットや ↩ ⌫ ⎋ のような特殊キーは個別に表示されます。入力内容はそのまま動画に残るため、共有する際はご注意ください。パスワード欄に入力したキーはmacOSが渡さないため表示されません。", zh: "录制时会在所选位置显示按下的键。输入的文字连续显示，⌘C 等快捷键和 ↩ ⌫ ⎋ 等特殊键单独显示。输入内容会保留在视频中，分享时请注意。在密码输入框中输入的按键不会由 macOS 传出，因此不会显示。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -235,6 +242,95 @@ private struct RecordingSettings: View {
     }
 }
 
+/// Two sliders, one step per position (0...KeystrokePosition.steps on each axis), and
+/// one for the text size.
+private struct KeystrokeDisplaySettings: View {
+    @ObservedObject var model: SettingsModel
+
+    private var position: KeystrokePosition { model.settings.keystrokePosition }
+
+    private func step(_ keyPath: WritableKeyPath<KeystrokePosition, Int>) -> Binding<Double> {
+        Binding(
+            get: { Double(model.settings.keystrokePosition[keyPath: keyPath]) },
+            set: { value in
+                let step = Int(value.rounded())
+                guard step != model.settings.keystrokePosition[keyPath: keyPath] else { return }
+                model.update { $0.keystrokePosition[keyPath: keyPath] = step }
+            }
+        )
+    }
+
+    private let sizes = AppSettings.keystrokeFontSizes
+
+    private var fontSize: Binding<Double> {
+        Binding(
+            get: { Double(model.settings.keystrokeFontSize) },
+            set: { value in
+                let size = Int(value.rounded())
+                guard size != model.settings.keystrokeFontSize else { return }
+                model.update { $0.keystrokeFontSize = size }
+            }
+        )
+    }
+
+    var body: some View {
+        let range = 0...Double(KeystrokePosition.steps)
+        LabeledContent(L(ko: "가로 위치", en: "Horizontal position", ja: "横の位置", zh: "水平位置")) {
+            HStack {
+                Slider(value: step(\.horizontal), in: range, step: 1) {
+                    EmptyView()
+                } minimumValueLabel: {
+                    Text(L(ko: "왼쪽", en: "Left", ja: "左", zh: "左"))
+                } maximumValueLabel: {
+                    Text(L(ko: "오른쪽", en: "Right", ja: "右", zh: "右"))
+                }
+                Text("\(position.horizontal)/\(KeystrokePosition.steps)")
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+            }
+        }
+        LabeledContent(L(ko: "세로 위치", en: "Vertical position", ja: "縦の位置", zh: "垂直位置")) {
+            HStack {
+                Slider(value: step(\.vertical), in: range, step: 1) {
+                    EmptyView()
+                } minimumValueLabel: {
+                    Text(L(ko: "아래", en: "Bottom", ja: "下", zh: "下"))
+                } maximumValueLabel: {
+                    Text(L(ko: "위", en: "Top", ja: "上", zh: "上"))
+                }
+                Text("\(position.vertical)/\(KeystrokePosition.steps)")
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+            }
+        }
+        LabeledContent(L(ko: "글자 크기", en: "Text size", ja: "文字サイズ", zh: "文字大小")) {
+            HStack {
+                Slider(value: fontSize, in: Double(sizes.lowerBound)...Double(sizes.upperBound), step: 2) {
+                    EmptyView()
+                } minimumValueLabel: {
+                    Text("A").font(.caption)
+                } maximumValueLabel: {
+                    Text("A").font(.title3)
+                }
+                Text("\(model.settings.keystrokeFontSize) pt")
+                    .monospacedDigit()
+                    .frame(width: 52, alignment: .trailing)
+            }
+        }
+        HStack {
+            Spacer()
+            Button(L(ko: "기본 크기로", en: "Default size", ja: "標準サイズに戻す", zh: "恢复默认大小")) {
+                model.update { $0.keystrokeFontSize = AppSettings().keystrokeFontSize }
+            }
+            .disabled(model.settings.keystrokeFontSize == AppSettings().keystrokeFontSize)
+            Button(L(ko: "아래 가운데로 되돌리기", en: "Reset to bottom centre", ja: "下中央に戻す", zh: "恢复到底部居中")) {
+                model.update { $0.keystrokePosition = .bottomCenter }
+            }
+            .disabled(position == .bottomCenter)
+        }
+    }
+}
+
 private struct StorageSettings: View {
     @ObservedObject var model: SettingsModel
     @State private var confirmDelete = false
@@ -243,15 +339,63 @@ private struct StorageSettings: View {
         Form {
             Section {
                 LabeledContent(L(ko: "저장 위치", en: "Location", ja: "保存場所", zh: "存储位置")) {
-                    Button(L(ko: "Finder에서 열기", en: "Open in Finder", ja: "Finderで開く", zh: "在访达中打开")) {
-                        NSWorkspace.shared.open(model.coordinator.store.recordingsDirectory)
+                    HStack {
+                        Button(L(ko: "변경…", en: "Change…", ja: "変更…", zh: "更改…")) {
+                            model.chooseRecordingsFolder()
+                        }
+                        Button(L(ko: "Finder에서 열기", en: "Open in Finder", ja: "Finderで開く", zh: "在访达中打开")) {
+                            NSWorkspace.shared.open(model.recordingsFolder)
+                        }
                     }
                 }
-                Text(model.coordinator.store.recordingsDirectory.path)
+                Text(model.recordingsFolder.path)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                if model.settings.recordingsFolderPath != nil {
+                    HStack {
+                        Spacer()
+                        Button(L(ko: "기본 폴더로 되돌리기", en: "Use the Default Folder", ja: "標準フォルダに戻す", zh: "恢复默认文件夹")) {
+                            model.useDefaultRecordingsFolder()
+                        }
+                    }
+                }
+                if model.isRecordingsFolderUnavailable, let path = model.settings.recordingsFolderPath {
+                    Label(L(ko: "고른 폴더를 쓸 수 없어 기본 폴더에 저장하고 있습니다: \(path)",
+                            en: "The chosen folder can't be used, so recordings go to the default folder: \(path)",
+                            ja: "選んだフォルダを使えないため、標準フォルダに保存しています: \(path)",
+                            zh: "无法使用所选文件夹，正在保存到默认文件夹：\(path)"),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let error = model.recordingsFolderError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(L(ko: "폴더를 바꾸면 새 녹화부터 그 폴더에 저장되고, 이전 녹화는 원래 폴더에 남습니다. 고른 폴더에서는 CokacRecorder_로 시작하는 MP4만 녹화로 다루며, 자동 정리도 그 파일만 지웁니다.",
+                       en: "After a change, new recordings go to the new folder; earlier ones stay where they are. In a folder you choose, only MP4 files whose names start with CokacRecorder_ count as recordings, and automatic cleanup deletes only those.",
+                       ja: "フォルダを変更すると新しい録画からそのフォルダに保存され、以前の録画は元のフォルダに残ります。選んだフォルダでは CokacRecorder_ で始まるMP4だけを録画として扱い、自動整理もそのファイルだけを削除します。",
+                       zh: "更改文件夹后，新录制会保存到新文件夹，之前的录制留在原文件夹。在所选文件夹中，只有以 CokacRecorder_ 开头的 MP4 才算作录制，自动清理也只删除这些文件。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 LabeledContent(L(ko: "사용 중", en: "In use", ja: "使用中", zh: "已用"), value: L(ko: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount)개", en: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount) recordings", ja: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount)件", zh: "\(ByteFormat.string(model.usedBytes)) · \(model.recordingCount) 个"))
+            }
+            Section(L(ko: "디스크 여유 공간", en: "Free disk space", ja: "ディスクの空き容量", zh: "磁盘可用空间")) {
+                Picker(L(ko: "녹화를 멈추는 여유 공간", en: "Stop recording below", ja: "録画を止める空き容量", zh: "低于此空间时停止录制"), selection: model.binding(\.minimumFreeBytes)) {
+                    ForEach(AppSettings.minimumFreeBytesChoices, id: \.self) { Text(ByteFormat.string($0)).tag($0) }
+                }
+                Text(L(ko: "녹화 중 디스크 여유 공간이 이 값 아래로 떨어지면 녹화를 끝내고, 그때까지의 영상을 저장한 뒤 알림 창을 띄웁니다. 녹화를 시작하려면 이 값보다 \(ByteFormat.string(CoordinatorTiming().startHeadroomBytes)) 더 비어 있어야 합니다. 저장 폴더가 다른 디스크에 있으면 두 디스크 중 더 적은 쪽을 봅니다.",
+                       en: "If free disk space falls below this while recording, the recording stops, what was recorded is saved, and a window tells you. Starting a recording needs \(ByteFormat.string(CoordinatorTiming().startHeadroomBytes)) more than this. With the recordings folder on another disk, the fuller disk counts.",
+                       ja: "録画中にディスクの空き容量がこの値を下回ると録画を終了し、それまでの映像を保存してからお知らせウインドウを表示します。録画を始めるには、この値より \(ByteFormat.string(CoordinatorTiming().startHeadroomBytes)) 多く空いている必要があります。保存フォルダが別のディスクにある場合は、空きの少ない方を見ます。",
+                       zh: "录制时磁盘可用空间低于此值，会停止录制、保存已录内容并弹出提示窗口。开始录制需要比此值多 \(ByteFormat.string(CoordinatorTiming().startHeadroomBytes)) 的空间。保存文件夹在另一块磁盘上时，以空间较少的磁盘为准。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Section(L(ko: "자동 정리", en: "Automatic cleanup", ja: "自動整理", zh: "自动清理")) {
                 Toggle(L(ko: "자동 정리 사용", en: "Clean up automatically", ja: "自動整理を使う", zh: "自动清理"), isOn: model.binding(\.autoCleanup))
