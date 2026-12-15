@@ -129,6 +129,7 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertTrue(request.showsMouseClicks, "click and drag indicator is on by default")
         XCTAssertTrue(request.capturesSystemAudio, "system sound is recorded by default")
         XCTAssertFalse(request.capturesMicrophone, "the microphone is off by default")
+        XCTAssertEqual(request.codec, .hevc, "HEVC by default")
         XCTAssertEqual(request.outputSize, PixelSize(width: 1662, height: 1080))
     }
 

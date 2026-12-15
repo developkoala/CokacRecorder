@@ -180,7 +180,7 @@ public final class RecordingCoordinator {
             return fail(.noDisplay)
         }
 
-        let outputSize = OutputSizeCalculator.outputSize(source: display.pixelSize, preset: settings.resolution)
+        let outputSize = OutputSizeCalculator.outputSize(source: display.pixelSize, preset: settings.resolution, codec: settings.videoCodec)
         let startedAt = now()
         let url = store.makeInProgressURL(date: startedAt)
         let request = RecordingRequest(
@@ -191,7 +191,8 @@ public final class RecordingCoordinator {
             showsCursor: settings.showsCursor,
             showsMouseClicks: settings.showsMouseClicks,
             capturesSystemAudio: settings.recordsSystemAudio,
-            capturesMicrophone: settings.recordsMicrophone
+            capturesMicrophone: settings.recordsMicrophone,
+            codec: settings.videoCodec
         )
         let sessionID = UUID()
         let recorder = self.recorder

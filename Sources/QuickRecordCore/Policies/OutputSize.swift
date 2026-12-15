@@ -14,16 +14,16 @@ public struct PixelSize: Equatable, Sendable, CustomStringConvertible {
 
 /// Output frame size for a capture (PRD 5.2):
 /// keeps the source aspect ratio, never upscales, never stretches or crops to 16:9,
-/// and gives even dimensions as H.264 4:2:0 requires.
+/// stays within the codec's frame limit even for "original", and gives even
+/// dimensions as 4:2:0 video requires.
 public enum OutputSizeCalculator {
-    /// H.264 encoder limit applied even to "original", as (long edge, short edge).
-    public static let h264Limit = (long: 4096, short: 2304)
 
     /// - Parameters:
     ///   - source: the display size in pixels (points × backing scale).
     ///   - preset: the bounding box. It follows the display's orientation,
     ///     so a portrait monitor gets a 1080×1920 box, not a 1920×1080 one.
-    public static func outputSize(source: PixelSize, preset: ResolutionPreset) -> PixelSize {
+    ///   - codec: the encoder's frame limit applies to every preset.
+    public static func outputSize(source: PixelSize, preset: ResolutionPreset, codec: VideoCodec = .h264) -> PixelSize {
         let srcW = max(source.width, 2)
         let srcH = max(source.height, 2)
         let isLandscape = srcW >= srcH
@@ -34,7 +34,8 @@ public enum OutputSizeCalculator {
         if let box = preset.boundingBox {
             scale = min(scale, Double(box.long) / long, Double(box.short) / short)
         }
-        scale = min(scale, Double(h264Limit.long) / long, Double(h264Limit.short) / short)
+        let limit = codec.sizeLimit
+        scale = min(scale, Double(limit.long) / long, Double(limit.short) / short)
 
         let width = evenFloor(Double(srcW) * scale)
         let height = evenFloor(Double(srcH) * scale)

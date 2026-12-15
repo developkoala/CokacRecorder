@@ -29,6 +29,8 @@ public struct RecordingRequest: Equatable, Sendable {
     public var capturesSystemAudio: Bool
     /// Record the microphone.
     public var capturesMicrophone: Bool
+    /// The video codec. outputSize already fits this codec's frame limit.
+    public var codec: VideoCodec
 
     public init(
         displayID: UInt32,
@@ -38,7 +40,8 @@ public struct RecordingRequest: Equatable, Sendable {
         showsCursor: Bool,
         showsMouseClicks: Bool = false,
         capturesSystemAudio: Bool = false,
-        capturesMicrophone: Bool = false
+        capturesMicrophone: Bool = false,
+        codec: VideoCodec = .h264
     ) {
         self.displayID = displayID
         self.outputURL = outputURL
@@ -48,6 +51,7 @@ public struct RecordingRequest: Equatable, Sendable {
         self.showsMouseClicks = showsCursor && showsMouseClicks
         self.capturesSystemAudio = capturesSystemAudio
         self.capturesMicrophone = capturesMicrophone
+        self.codec = codec
     }
 }
 

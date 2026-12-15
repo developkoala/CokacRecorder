@@ -151,7 +151,17 @@ private struct RecordingSettings: View {
                 Picker(L(ko: "해상도", en: "Resolution", ja: "解像度", zh: "分辨率"), selection: model.binding(\.resolution)) {
                     ForEach(ResolutionPreset.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Text(L(ko: "화면 비율을 유지한 채 선택한 크기 안에 맞춥니다. 세로 모니터는 상자를 세로로 돌려 적용하며, 원본보다 크게 늘리지 않습니다. H.264 제한으로 ‘원본’도 4096×2304를 넘지 않습니다.", en: "Fits the chosen size while keeping the screen's aspect ratio. Portrait displays use the size turned upright, and nothing is scaled up beyond the original. Because of H.264 limits, ‘Original’ also stays within 4096×2304.", ja: "画面の縦横比を保ったまま、選択したサイズに収めます。縦向きのディスプレイではサイズを縦にして適用し、元より大きくは拡大しません。H.264の制限により「オリジナル」も4096×2304を超えません。", zh: "保持屏幕宽高比，缩放到所选尺寸以内。竖屏显示器会按竖向尺寸处理，且不会放大到超过原始尺寸。受 H.264 限制，“原始尺寸”也不超过 4096×2304。"))
+                Text(L(ko: "화면 비율을 유지한 채 선택한 크기 안에 맞춥니다. 세로 모니터는 상자를 세로로 돌려 적용하며, 원본보다 크게 늘리지 않습니다. H.264를 쓸 때는 ‘원본’도 4096×2304를 넘지 않습니다.", en: "Fits the chosen size while keeping the screen's aspect ratio. Portrait displays use the size turned upright, and nothing is scaled up beyond the original. With H.264, ‘Original’ also stays within 4096×2304.", ja: "画面の縦横比を保ったまま、選択したサイズに収めます。縦向きのディスプレイではサイズを縦にして適用し、元より大きくは拡大しません。H.264では「オリジナル」も4096×2304を超えません。", zh: "保持屏幕宽高比，缩放到所选尺寸以内。竖屏显示器会按竖向尺寸处理，且不会放大到超过原始尺寸。使用 H.264 时，“原始尺寸”也不超过 4096×2304。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker(L(ko: "코덱", en: "Codec", ja: "コーデック", zh: "编码"), selection: model.binding(\.videoCodec)) {
+                    ForEach(VideoCodec.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Text(L(ko: "HEVC는 같은 화질에서 파일이 더 작습니다. 받는 쪽의 앱·브라우저·Windows가 HEVC를 재생하지 못하면 H.264를 고르세요.",
+                       en: "HEVC makes smaller files at the same quality. Choose H.264 if the app, browser or Windows PC on the other end can't play HEVC.",
+                       ja: "HEVCは同じ画質でファイルが小さくなります。受け取る側のアプリ・ブラウザ・WindowsでHEVCを再生できない場合はH.264を選んでください。",
+                       zh: "HEVC 在相同画质下文件更小。如果对方的应用、浏览器或 Windows 无法播放 HEVC，请选择 H.264。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -214,7 +224,7 @@ private struct RecordingSettings: View {
             }
             Section {
                 LabeledContent(L(ko: "녹화 대상", en: "Records", ja: "録画対象", zh: "录制对象"), value: L(ko: "마우스 커서가 있는 모니터", en: "The display under the mouse pointer", ja: "マウスポインタのあるディスプレイ", zh: "鼠标指针所在的显示器"))
-                LabeledContent(L(ko: "형식", en: "Format", ja: "形式", zh: "格式"), value: "MP4 (H.264, AAC)")
+                LabeledContent(L(ko: "형식", en: "Format", ja: "形式", zh: "格式"), value: "MP4 (\(model.settings.videoCodec.shortName), AAC)")
             }
         }
         .formStyle(.grouped)

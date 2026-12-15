@@ -88,6 +88,13 @@ final class OutputSizeTests: XCTestCase {
         XCTAssertEqual(s, PixelSize(width: 1366, height: 768))
     }
 
+    func testHEVCKeepsHighResolutionOriginal() {
+        XCTAssertEqual(OutputSizeCalculator.outputSize(source: PixelSize(width: 5120, height: 2880), preset: .original, codec: .hevc),
+                       PixelSize(width: 5120, height: 2880))
+        XCTAssertEqual(OutputSizeCalculator.outputSize(source: PixelSize(width: 3024, height: 1964), preset: .fullHD1080, codec: .hevc),
+                       PixelSize(width: 1662, height: 1080), "presets are the same for both codecs")
+    }
+
     func testOriginalIsClampedToH264Limit() {
         // 5K Studio Display: 5120×2880.
         XCTAssertEqual(size(5120, 2880, .original), PixelSize(width: 4096, height: 2304))
@@ -255,6 +262,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(s.autoCopy)
         XCTAssertEqual(s.hotkey, .defaultToggle)
         XCTAssertEqual(s.resolution, .fullHD1080)
+        XCTAssertEqual(s.videoCodec, .hevc, "HEVC by default")
         XCTAssertEqual(s.retentionDays, 7)
         XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
     }

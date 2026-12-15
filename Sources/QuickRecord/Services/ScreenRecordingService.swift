@@ -15,7 +15,7 @@ final class ScreenRecordingService: ScreenRecording {
         onInterruption: @escaping @MainActor (StopReason) -> Void
     ) async throws -> any ActiveRecording {
         // Steps 2–3: find the display and build the filter, excluding CokacRecorder's own windows.
-        log.notice("Start: display \(request.displayID, privacy: .public), output \(request.outputSize.width, privacy: .public)x\(request.outputSize.height, privacy: .public) @\(request.framesPerSecond, privacy: .public)fps, system audio \(request.capturesSystemAudio, privacy: .public), microphone \(request.capturesMicrophone, privacy: .public)")
+        log.notice("Start: display \(request.displayID, privacy: .public), output \(request.outputSize.width, privacy: .public)x\(request.outputSize.height, privacy: .public) @\(request.framesPerSecond, privacy: .public)fps, codec \(request.codec.shortName, privacy: .public), system audio \(request.capturesSystemAudio, privacy: .public), microphone \(request.capturesMicrophone, privacy: .public)")
         let content: SCShareableContent
         do {
             content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -59,18 +59,30 @@ final class ScreenRecordingService: ScreenRecording {
         configuration.captureMicrophone = request.capturesMicrophone && microphoneAllowed
         configuration.queueDepth = 6
 
-        // Step 4: MP4 + H.264, after checking this Mac offers them.
+        // Step 4: MP4 with the chosen codec (HEVC by default), after checking this Mac offers it.
         let outputConfiguration = SCRecordingOutputConfiguration()
         outputConfiguration.outputURL = request.outputURL
         log.notice("Output types: \(outputConfiguration.availableOutputFileTypes.map(\.rawValue).joined(separator: ","), privacy: .public); codecs: \(outputConfiguration.availableVideoCodecTypes.map(\.rawValue).joined(separator: ","), privacy: .public)")
         guard outputConfiguration.availableOutputFileTypes.contains(.mp4) else {
             throw RecordingError.unsupportedFormat(L(ko: "MP4 파일 형식을 사용할 수 없음", en: "the MP4 file type is not available", ja: "MP4形式を使用できません", zh: "无法使用 MP4 格式"))
         }
-        guard outputConfiguration.availableVideoCodecTypes.contains(.h264) else {
-            throw RecordingError.unsupportedFormat(L(ko: "H.264 코덱을 사용할 수 없음", en: "the H.264 codec is not available", ja: "H.264コーデックを使用できません", zh: "无法使用 H.264 编码"))
+        let codecs = outputConfiguration.availableVideoCodecTypes
+        var codec = request.codec
+        if codec == .hevc && !codecs.contains(.hevc) && codecs.contains(.h264) {
+            // This Mac can't record HEVC: record H.264 instead of failing, within its frame limit.
+            log.notice("HEVC not available; recording H.264")
+            codec = .h264
+            let size = OutputSizeCalculator.outputSize(source: request.outputSize, preset: .original, codec: .h264)
+            configuration.width = size.width
+            configuration.height = size.height
+        }
+        let codecType: AVVideoCodecType = codec == .hevc ? .hevc : .h264
+        guard codecs.contains(codecType) else {
+            let name = codec.shortName
+            throw RecordingError.unsupportedFormat(L(ko: "\(name) 코덱을 사용할 수 없음", en: "the \(name) codec is not available", ja: "\(name)コーデックを使用できません", zh: "无法使用 \(name) 编码"))
         }
         outputConfiguration.outputFileType = .mp4
-        outputConfiguration.videoCodecType = .h264
+        outputConfiguration.videoCodecType = codecType
 
         // Step 5: attach the output and start.
         let session = RecordingSession(onInterruption: onInterruption)

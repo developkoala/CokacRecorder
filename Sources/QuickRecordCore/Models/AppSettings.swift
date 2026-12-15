@@ -26,12 +26,44 @@ public enum ResolutionPreset: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// The video codec of the MP4.
+public enum VideoCodec: String, Codable, CaseIterable, Sendable {
+    /// Smaller files at the same quality; some older apps, browsers and Windows setups can't play it.
+    case hevc
+    /// Plays almost everywhere; larger files.
+    case h264
+
+    public var shortName: String {
+        switch self {
+        case .hevc: return "HEVC"
+        case .h264: return "H.264"
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .hevc: return L(ko: "HEVC (H.265) · 용량 우선", en: "HEVC (H.265) · smaller files", ja: "HEVC (H.265) · 容量優先", zh: "HEVC (H.265) · 文件更小")
+        case .h264: return L(ko: "H.264 · 호환성 우선", en: "H.264 · widest compatibility", ja: "H.264 · 互換性優先", zh: "H.264 · 兼容性最好")
+        }
+    }
+
+    /// Largest frame the encoder takes, as (long edge, short edge).
+    public var sizeLimit: (long: Int, short: Int) {
+        switch self {
+        case .hevc: return (8192, 4320)
+        case .h264: return (4096, 2304)
+        }
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public static let supportedFrameRates = [15, 30, 60]
     public static let gigabyte: Int64 = 1_000_000_000
 
     public var hotkey: KeyCombo = .defaultToggle
     public var resolution: ResolutionPreset = .fullHD1080
+    /// HEVC by default for smaller files (the user's decision, 2026-12-15; PRD 5.2 had H.264).
+    public var videoCodec: VideoCodec = .hevc
     public var framesPerSecond: Int = 30
     public var showsCursor: Bool = true
     /// Click and drag indicator (a circle around the cursor while a button is down).
@@ -61,7 +93,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case hotkey, resolution, framesPerSecond, showsCursor, showsMouseClicks, recordsSystemAudio, recordsMicrophone, autoCopy, playsSound, showsNotification
+        case hotkey, resolution, videoCodec, framesPerSecond, showsCursor, showsMouseClicks, recordsSystemAudio, recordsMicrophone, autoCopy, playsSound, showsNotification
         // A new key, so a stored `true` from builds where it was the default is not carried over.
         case showsElapsedTime = "showsElapsedTimeInMenuBar"
         // A new key, so the `false` stored while the default was off is not carried over.
@@ -75,6 +107,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let d = AppSettings()
         hotkey = try c.decodeIfPresent(KeyCombo.self, forKey: .hotkey) ?? d.hotkey
         resolution = (try? c.decodeIfPresent(ResolutionPreset.self, forKey: .resolution)) ?? d.resolution
+        videoCodec = (try? c.decodeIfPresent(VideoCodec.self, forKey: .videoCodec)) ?? d.videoCodec
         framesPerSecond = try c.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? d.framesPerSecond
         showsCursor = try c.decodeIfPresent(Bool.self, forKey: .showsCursor) ?? d.showsCursor
         showsMouseClicks = try c.decodeIfPresent(Bool.self, forKey: .showsMouseClicks) ?? d.showsMouseClicks
