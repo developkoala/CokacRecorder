@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
 	<!-- Direct distribution (Developer ID), not sandboxed: PRD 11.
-	     Screen capture through ScreenCaptureKit needs no entitlement; the user
-	     grants Screen Recording in System Settings. -->
+	     Screen capture and system sound through ScreenCaptureKit need no entitlement;
+	     the user grants Screen Recording in System Settings.
+	     The microphone does: with the Hardened Runtime, audio input is refused
+	     unless this entitlement is present. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

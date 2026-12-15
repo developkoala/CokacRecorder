@@ -19,6 +19,7 @@ targets:
           - "Resources/Info.plist"
           - "Resources/QuickRecord.entitlements"
           - "Resources/AppIcon"
+          - "Resources/Localized"
     dependencies:
       - package: QuickRecordPackage
         product: QuickRecordCore

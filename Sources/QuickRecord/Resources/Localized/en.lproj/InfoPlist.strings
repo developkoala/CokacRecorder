@@ -1,0 +1,2 @@
+/* Shown by macOS when asking for the Microphone permission. */
+"NSMicrophoneUsageDescription" = "CokacRecorder records your microphone into the video when you turn on “Record the microphone” in Settings.";

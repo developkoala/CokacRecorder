@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Combine
 import QuickRecordCore
 import ServiceManagement
@@ -14,6 +15,9 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var recordingCount = 0
     @Published private(set) var hasPermission = false
     @Published private(set) var hasInputMonitoring = false
+    @Published private(set) var microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+
+    static let microphoneSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
     /// Read from macOS (SMAppService), never stored by the app, so it always matches
     /// System Settings › General › Login Items.
     @Published private(set) var launchAtLogin = false
@@ -92,6 +96,23 @@ final class SettingsModel: ObservableObject {
 
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
+    }
+
+    func refreshMicrophone() {
+        microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+    }
+
+    /// Turning the microphone on asks for the Microphone permission the first time.
+    func setRecordsMicrophone(_ on: Bool) {
+        update { $0.recordsMicrophone = on }
+        if on, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.refreshMicrophone() }
+                }
+            }
+        }
+        refreshMicrophone()
     }
 
     func refreshInputMonitoring() {

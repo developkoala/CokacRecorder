@@ -268,6 +268,19 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(round.showsElapsedTime)
     }
 
+    func testAudioSettingsFollowTheSettings() async throws {
+        let h = try await Harness()
+        await MainActor.run {
+            h.settings.recordsSystemAudio = false
+            h.settings.recordsMicrophone = true
+            h.coordinator.toggle()
+        }
+        await waitUntil { h.coordinator.phase.isRecording }
+        let request = try await MainActor.run { try XCTUnwrap(h.recorder.requests.first) }
+        XCTAssertFalse(request.capturesSystemAudio)
+        XCTAssertTrue(request.capturesMicrophone)
+    }
+
     func testMouseClicksNeedTheCursor() {
         let url = URL(fileURLWithPath: "/tmp/x.mp4")
         let size = PixelSize(width: 2, height: 2)

@@ -30,7 +30,7 @@ targets.append(
         name: "QuickRecord",
         dependencies: ["QuickRecordCore"],
         path: "Sources/QuickRecord",
-        exclude: ["Resources/Info.plist", "Resources/QuickRecord.entitlements", "Resources/AppIcon"],
+        exclude: ["Resources/Info.plist", "Resources/QuickRecord.entitlements", "Resources/AppIcon", "Resources/Localized"],
         swiftSettings: [.swiftLanguageMode(.v5)]
     )
 )

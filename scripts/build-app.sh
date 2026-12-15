@@ -30,6 +30,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/CokacRecorder" "$APP/Contents/MacOS/CokacRecorder"
 cp Sources/QuickRecord/Resources/Info.plist "$APP/Contents/Info.plist"
 
+# Localized text macOS shows for permissions (Info.plist strings).
+cp -R Sources/QuickRecord/Resources/Localized/*.lproj "$APP/Contents/Resources/"
+
 # App icon: AppIcon.icns from the 1024 px master (sips and iconutil come with macOS).
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$ICONSET"

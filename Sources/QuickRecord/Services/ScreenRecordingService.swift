@@ -15,7 +15,7 @@ final class ScreenRecordingService: ScreenRecording {
         onInterruption: @escaping @MainActor (StopReason) -> Void
     ) async throws -> any ActiveRecording {
         // Steps 2–3: find the display and build the filter, excluding CokacRecorder's own windows.
-        log.notice("Start: display \(request.displayID, privacy: .public), output \(request.outputSize.width, privacy: .public)x\(request.outputSize.height, privacy: .public) @\(request.framesPerSecond, privacy: .public)fps")
+        log.notice("Start: display \(request.displayID, privacy: .public), output \(request.outputSize.width, privacy: .public)x\(request.outputSize.height, privacy: .public) @\(request.framesPerSecond, privacy: .public)fps, system audio \(request.capturesSystemAudio, privacy: .public), microphone \(request.capturesMicrophone, privacy: .public)")
         let content: SCShareableContent
         do {
             content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -45,7 +45,18 @@ final class ScreenRecordingService: ScreenRecording {
         // circle stays off so the two never show at once.
         configuration.showMouseClicks = false
         configuration.scalesToFit = true
-        configuration.capturesAudio = false
+        // Sound: the Mac's output (apps, browser) and, if chosen, the microphone. The
+        // recording output writes them into the MP4 as AAC. CokacRecorder's own sounds
+        // are left out.
+        configuration.capturesAudio = request.capturesSystemAudio
+        configuration.excludesCurrentProcessAudio = true
+        configuration.sampleRate = 48_000
+        configuration.channelCount = 2
+        let microphoneAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        if request.capturesMicrophone && !microphoneAllowed {
+            log.error("Microphone not recorded: permission is not granted")
+        }
+        configuration.captureMicrophone = request.capturesMicrophone && microphoneAllowed
         configuration.queueDepth = 6
 
         // Step 4: MP4 + H.264, after checking this Mac offers them.
@@ -69,6 +80,12 @@ final class ScreenRecordingService: ScreenRecording {
             // A screen output that drops frames: without one, SCStream logs a dropped
             // frame for every sample. The recording output does its own encoding.
             try stream.addStreamOutput(session.frameSink, type: .screen, sampleHandlerQueue: session.sampleQueue)
+            if configuration.capturesAudio {
+                try stream.addStreamOutput(session.frameSink, type: .audio, sampleHandlerQueue: session.sampleQueue)
+            }
+            if configuration.captureMicrophone {
+                try stream.addStreamOutput(session.frameSink, type: .microphone, sampleHandlerQueue: session.sampleQueue)
+            }
             try stream.addRecordingOutput(recordingOutput)
         } catch {
             log.error("Adding outputs failed: \(String(describing: error), privacy: .public)")

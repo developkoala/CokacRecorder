@@ -15,7 +15,8 @@ QuickRecord/
 ├── project.yml                   # XcodeGen 스펙 → CokacRecorder.xcodeproj
 ├── scripts/
 │   ├── build-app.sh              # SwiftPM으로 CokacRecorder.app 생성 및 서명
-│   └── make-dmg.sh               # Developer ID 서명, DMG, 공증
+│   ├── make-dmg.sh               # Developer ID 서명, DMG, 공증
+│   └── signing.env.example       # 로컬 서명 설정 예시 (signing.env는 git 제외)
 ├── Sources/
 │   ├── QuickRecordCore/          # Foundation만 사용 (macOS·Linux에서 빌드/테스트)
 │   │   ├── Models/               # RecordingState, RecordingItem, AppSettings, KeyCombo
@@ -40,6 +41,8 @@ PRD 6.2의 서비스 구성을 따르되, 테스트할 수 있는 로직은 모�
 
 ## 빌드 및 실행
 
+> 쉬운 순서만 필요하면 [`BUILD_AND_RELEASE.txt`](BUILD_AND_RELEASE.txt)를 보세요. 개발 중 빌드, 버전 올리기, DMG 만들기, 문제 해결이 한 파일에 있습니다.
+
 ### 방법 A: 스크립트 (Xcode 프로젝트 없이)
 
 ```bash
@@ -51,20 +54,14 @@ open build/CokacRecorder.app
 
 앱은 반드시 `open`(또는 Finder)으로 실행하세요. `build/CokacRecorder.app/Contents/MacOS/CokacRecorder`를 터미널에서 직접 실행하면, macOS가 화면 녹화 권한을 CokacRecorder가 아니라 터미널 앱(iTerm, Terminal) 기준으로 확인합니다. 그러면 권한 목록에 CokacRecorder가 나타나지 않습니다.
 
-개발 중에는 고정된 서명 ID를 쓰는 것이 좋습니다. 화면 녹화 권한은 코드 서명에 묶이는데, ad-hoc 서명은 빌드할 때마다 바뀌어서 권한을 매번 다시 요청합니다.
+개발 중에는 고정된 서명을 쓰는 것이 좋습니다. 화면 녹화 권한은 코드 서명에 묶이는데, ad-hoc 서명은 빌드할 때마다 바뀌어서 권한을 매번 다시 요청합니다. 인증서 이름은 git이 무시하는 `scripts/signing.env`에 한 번 적어 두면 스크립트들이 읽습니다(`scripts/signing.env.example` 참고, 만드는 방법은 `BUILD_AND_RELEASE.txt` 0번).
 
 ```bash
-SIGN_IDENTITY="Apple Development: 이름 (TEAMID)" scripts/build-app.sh
+cp scripts/signing.env.example scripts/signing.env   # SIGN_IDENTITY, NOTARY_PROFILE 입력
+scripts/run.sh      # 종료 → 빌드 → 앱 등록 → (ad-hoc이면 권한 초기화) → 실행
 ```
 
-시스템 설정에는 허용으로 보이는데 앱이 권한이 없다고 하면, 그 허용은 이전 빌드의 서명에 묶여 있는 것입니다. 이럴 때는 권한 기록을 지우고 다시 허용하세요.
-
-```bash
-scripts/run.sh      # 종료 → 빌드 → 앱 등록 → 권한 초기화 → 실행
-# 실행 후: 메뉴 "녹화 시작" → "Open System Settings" → CokacRecorder 켜기 → "Quit & Reopen"
-```
-
-서명 ID는 `security find-identity -v -p codesigning`으로 확인할 수 있습니다.
+인증서로 서명하면 다시 빌드해도 권한이 유지됩니다. 시스템 설정에는 허용으로 보이는데 앱이 권한이 없다고 하면, 그 허용은 서명이 다른 이전 빌드에 묶여 있는 것입니다. 이럴 때는 `KEEP_PERMISSION=0 scripts/run.sh`로 권한을 초기화한 뒤 메뉴 "녹화 시작" → "Open System Settings" → CokacRecorder 켜기 → "Quit & Reopen" 순서로 다시 허용하세요.
 
 ### 방법 B: Xcode
 
@@ -79,8 +76,8 @@ open CokacRecorder.xcodeproj                  # Signing & Capabilities에서 Tea
 ### 배포 (PRD 11 4단계)
 
 ```bash
-xcrun notarytool store-credentials quickrecord-notary --apple-id … --team-id …
-SIGN_IDENTITY="Developer ID Application: 이름 (TEAMID)" NOTARY_PROFILE=quickrecord-notary scripts/make-dmg.sh
+xcrun notarytool store-credentials cokacrecorder-notary --apple-id <Apple ID> --team-id <TEAMID>   # 한 번만
+scripts/make-dmg.sh      # scripts/signing.env의 SIGN_IDENTITY, NOTARY_PROFILE 사용
 ```
 
 유니버설 바이너리(arm64 + x86_64)로 빌드하고 Hardened Runtime을 켠 뒤 DMG로 묶어 공증합니다. 번들 ID `com.cokac.CokacRecorder`는 임시값이므로 `Info.plist`와 `project.yml`에서 함께 바꾸세요.
@@ -100,7 +97,7 @@ UI는 한국어, 영어, 일본어, 중국어(간체)로 표시됩니다. 앱이
 | 화면 및 시스템 오디오 녹음 | 필요 | 온보딩 또는 첫 녹화 때 안내. 허용 후 앱을 다시 시작해야 반영될 수 있음(온보딩에 ‘다시 시작’ 버튼) |
 | 손쉬운 사용 / 입력 모니터링 | 불필요 | Carbon `RegisterEventHotKey`는 이 권한 없이 동작 |
 | 알림 | 선택 | 완료 알림을 켰을 때만 요청 |
-| 마이크 | 불필요 (v1) | 오디오는 P1 |
+| 마이크 | 선택 | 설정 › 녹화 › "마이크 녹음"을 켤 때만 요청(기본 꺼짐). Hardened Runtime용 `com.apple.security.device.audio-input` entitlement 포함 |
 
 권한이 없는 상태에서 단축키를 누르면 녹화를 시작하지 않고, 권한 안내 창을 띄웁니다. 이 창은 포커스를 가져갑니다.
 
@@ -200,7 +197,7 @@ CokacRecorder가 하는 일은 파일 URL을 클립보드에 넣는 것까지입
 ## 알려진 제약과 주의
 
 - **녹화 권한 재확인:** macOS 15는 화면 녹화 앱에 허용을 주기적으로 다시 묻습니다. 단축키를 누른 순간 이 창이 뜨면 시작이 10초 제한에 걸려 실패할 수 있습니다. 허용한 뒤 다시 누르면 됩니다.
-- **오디오:** 녹음하지 않습니다(P1).
+- **소리:** 시스템 소리는 기본으로 녹음합니다(추가 권한 없음). 마이크는 설정에서 켤 때만 녹음합니다. CokacRecorder 자신의 효과음은 녹음하지 않습니다. 둘 다 MP4 안에 AAC로 들어갑니다.
 - **녹화 대상:** 창 녹화와 영역 녹화는 지원하지 않습니다(P1).
 - **로그인 시 실행:** 설정 › 일반 › "로그인 시 자동 실행"(기본 꺼짐, `SMAppService.mainApp`). 등록된 앱 경로가 실행되므로 `/Applications`에 설치한 앱에서 켜는 것이 좋습니다.
 - **저장 위치:** 사용자가 바꿀 수 없습니다(후속 기능).

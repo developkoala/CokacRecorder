@@ -189,7 +189,9 @@ public final class RecordingCoordinator {
             outputSize: outputSize,
             framesPerSecond: settings.framesPerSecond,
             showsCursor: settings.showsCursor,
-            showsMouseClicks: settings.showsMouseClicks
+            showsMouseClicks: settings.showsMouseClicks,
+            capturesSystemAudio: settings.recordsSystemAudio,
+            capturesMicrophone: settings.recordsMicrophone
         )
         let sessionID = UUID()
         let recorder = self.recorder

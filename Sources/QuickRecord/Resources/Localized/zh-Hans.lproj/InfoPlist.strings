@@ -1,0 +1,2 @@
+/* Shown by macOS when asking for the Microphone permission. */
+"NSMicrophoneUsageDescription" = "在设置中开启“录制麦克风”后，CokacRecorder 会将麦克风声音录入视频。";

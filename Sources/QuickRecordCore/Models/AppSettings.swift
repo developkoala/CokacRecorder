@@ -36,6 +36,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var showsCursor: Bool = true
     /// Click and drag indicator (a circle around the cursor while a button is down).
     public var showsMouseClicks: Bool = true
+    /// Sound the Mac plays (apps, browser). Uses the Screen Recording permission only.
+    public var recordsSystemAudio: Bool = true
+    /// The microphone. Off by default: it needs the Microphone permission and would pick
+    /// up voices and room sound.
+    public var recordsMicrophone: Bool = false
     /// Shows every key pressed while recording. On by default (the user's decision,
     /// 2026-12-15), although it needs the Input Monitoring permission and puts what is
     /// typed into the video; PRD 7 had asked not to require that permission by default.
@@ -56,7 +61,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case hotkey, resolution, framesPerSecond, showsCursor, showsMouseClicks, autoCopy, playsSound, showsNotification
+        case hotkey, resolution, framesPerSecond, showsCursor, showsMouseClicks, recordsSystemAudio, recordsMicrophone, autoCopy, playsSound, showsNotification
         // A new key, so a stored `true` from builds where it was the default is not carried over.
         case showsElapsedTime = "showsElapsedTimeInMenuBar"
         // A new key, so the `false` stored while the default was off is not carried over.
@@ -73,6 +78,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         framesPerSecond = try c.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? d.framesPerSecond
         showsCursor = try c.decodeIfPresent(Bool.self, forKey: .showsCursor) ?? d.showsCursor
         showsMouseClicks = try c.decodeIfPresent(Bool.self, forKey: .showsMouseClicks) ?? d.showsMouseClicks
+        recordsSystemAudio = try c.decodeIfPresent(Bool.self, forKey: .recordsSystemAudio) ?? d.recordsSystemAudio
+        recordsMicrophone = try c.decodeIfPresent(Bool.self, forKey: .recordsMicrophone) ?? d.recordsMicrophone
         showsKeystrokes = try c.decodeIfPresent(Bool.self, forKey: .showsKeystrokes) ?? d.showsKeystrokes
         autoCopy = try c.decodeIfPresent(Bool.self, forKey: .autoCopy) ?? d.autoCopy
         playsSound = try c.decodeIfPresent(Bool.self, forKey: .playsSound) ?? d.playsSound

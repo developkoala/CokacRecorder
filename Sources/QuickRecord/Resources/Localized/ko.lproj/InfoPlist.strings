@@ -1,0 +1,2 @@
+/* Shown by macOS when asking for the Microphone permission. */
+"NSMicrophoneUsageDescription" = "설정에서 ‘마이크 녹음’을 켜면 CokacRecorder가 마이크 소리를 영상에 함께 녹음합니다.";

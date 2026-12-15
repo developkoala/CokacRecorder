@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import OSLog
 import QuickRecordCore
 import SwiftUI
@@ -130,6 +131,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // resets it): ask now, at launch, rather than in the middle of a recording.
         if settingsStore.settings.showsKeystrokes, !CGPreflightListenEventAccess() {
             CGRequestListenEventAccess()
+        }
+        if settingsStore.settings.recordsMicrophone, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
         }
         systemEvents = SystemEventMonitor(coordinator: coordinator)
         systemEvents.start()

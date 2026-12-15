@@ -166,6 +166,32 @@ private struct RecordingSettings: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Section(L(ko: "소리", en: "Sound", ja: "サウンド", zh: "声音")) {
+                Toggle(L(ko: "시스템 소리 녹음", en: "Record system sound", ja: "システムの音を録音", zh: "录制系统声音"), isOn: model.binding(\.recordsSystemAudio))
+                Toggle(L(ko: "마이크 녹음", en: "Record the microphone", ja: "マイクを録音", zh: "录制麦克风"), isOn: Binding(
+                    get: { model.settings.recordsMicrophone },
+                    set: { model.setRecordsMicrophone($0) }
+                ))
+                Text(L(ko: "시스템 소리는 Mac에서 재생되는 앱·브라우저 소리입니다. 마이크를 켜면 목소리와 주변 소리도 함께 녹음됩니다. CokacRecorder 자신의 효과음은 녹음하지 않습니다.",
+                       en: "System sound is what apps and the browser play on the Mac. With the microphone on, your voice and the room are recorded too. CokacRecorder's own sounds are never recorded.",
+                       ja: "システムの音はMacで再生されるアプリやブラウザの音です。マイクをオンにすると声や周囲の音も録音されます。CokacRecorder自身の効果音は録音しません。",
+                       zh: "系统声音是 Mac 上应用和浏览器播放的声音。开启麦克风后，你的声音和周围的声音也会被录制。CokacRecorder 自身的音效不会被录制。"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.settings.recordsMicrophone && model.microphoneStatus != .authorized {
+                    HStack {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text(L(ko: "마이크 권한이 필요합니다", en: "Microphone permission is needed", ja: "マイクの許可が必要です", zh: "需要麦克风权限"))
+                        Spacer()
+                        Button(L(ko: "시스템 설정 열기", en: "Open System Settings", ja: "システム設定を開く", zh: "打开系统设置")) {
+                            NSWorkspace.shared.open(SettingsModel.microphoneSettingsURL)
+                        }
+                    }
+                }
+            }
             Section(L(ko: "키 입력", en: "Keystrokes", ja: "キー入力", zh: "按键")) {
                 Toggle(L(ko: "키 입력 표시", en: "Show keystrokes", ja: "キー入力を表示", zh: "显示按键"), isOn: Binding(
                     get: { model.settings.showsKeystrokes },
@@ -188,11 +214,14 @@ private struct RecordingSettings: View {
             }
             Section {
                 LabeledContent(L(ko: "녹화 대상", en: "Records", ja: "録画対象", zh: "录制对象"), value: L(ko: "마우스 커서가 있는 모니터", en: "The display under the mouse pointer", ja: "マウスポインタのあるディスプレイ", zh: "鼠标指针所在的显示器"))
-                LabeledContent(L(ko: "형식", en: "Format", ja: "形式", zh: "格式"), value: L(ko: "MP4 (H.264), 오디오 없음", en: "MP4 (H.264), no audio", ja: "MP4（H.264）、音声なし", zh: "MP4（H.264），无音频"))
+                LabeledContent(L(ko: "형식", en: "Format", ja: "形式", zh: "格式"), value: "MP4 (H.264, AAC)")
             }
         }
         .formStyle(.grouped)
-        .onAppear { model.refreshInputMonitoring() }
+        .onAppear {
+            model.refreshInputMonitoring()
+            model.refreshMicrophone()
+        }
     }
 }
 

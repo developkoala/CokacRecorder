@@ -25,6 +25,10 @@ public struct RecordingRequest: Equatable, Sendable {
     public var showsCursor: Bool
     /// Draw clicks and drags (only with the cursor shown).
     public var showsMouseClicks: Bool
+    /// Record the sound the Mac plays.
+    public var capturesSystemAudio: Bool
+    /// Record the microphone.
+    public var capturesMicrophone: Bool
 
     public init(
         displayID: UInt32,
@@ -32,7 +36,9 @@ public struct RecordingRequest: Equatable, Sendable {
         outputSize: PixelSize,
         framesPerSecond: Int,
         showsCursor: Bool,
-        showsMouseClicks: Bool = false
+        showsMouseClicks: Bool = false,
+        capturesSystemAudio: Bool = false,
+        capturesMicrophone: Bool = false
     ) {
         self.displayID = displayID
         self.outputURL = outputURL
@@ -40,6 +46,8 @@ public struct RecordingRequest: Equatable, Sendable {
         self.framesPerSecond = framesPerSecond
         self.showsCursor = showsCursor
         self.showsMouseClicks = showsCursor && showsMouseClicks
+        self.capturesSystemAudio = capturesSystemAudio
+        self.capturesMicrophone = capturesMicrophone
     }
 }
 
