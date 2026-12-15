@@ -34,8 +34,8 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: 0.5.0
-        CURRENT_PROJECT_VERSION: 5
+        MARKETING_VERSION: 0.5.1
+        CURRENT_PROJECT_VERSION: 6
 schemes:
   CokacRecorder:
     build:
