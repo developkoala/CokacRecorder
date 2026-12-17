@@ -47,7 +47,8 @@ final class KeyComboTests: XCTestCase {
         XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.q, modifiers: M.command).validate(), .reservedBySystem)
         XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.five, modifiers: M.command | M.shift).validate(), .reservedBySystem)
         XCTAssertNil(KeyCombo(keyCode: 0x69, modifiers: 0).validate(), "F13 alone is fine")
-        XCTAssertEqual(KeyCombo.openFolder.validate(), .usedForOpenFolder, "⌃⌥⌘F opens the recordings folder")
+        XCTAssertNil(KeyCombo.openFolder.validate())
+        XCTAssertNil(KeyCombo.copyLast.validate())
         XCTAssertNil(KeyCombo(keyCode: KeyCombo.Key.f, modifiers: M.control | M.command).validate())
     }
 
@@ -277,6 +278,46 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.videoCodec, .h264, "H.264 by default")
         XCTAssertEqual(s.retentionDays, 7)
         XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
+    }
+
+    func testShortcutDefaultsAreOnAndDistinct() {
+        let s = AppSettings()
+        XCTAssertEqual(s.combo(for: .openFolder), .openFolder)
+        XCTAssertEqual(s.combo(for: .copyLast), .copyLast)
+        XCTAssertTrue(s.isEnabled(.openFolder) && s.isEnabled(.copyLast) && s.isEnabled(.toggleRecording))
+        XCTAssertEqual(Set(ShortcutAction.allCases.map { s.combo(for: $0) }).count, 3)
+        XCTAssertEqual(Set(ShortcutAction.allCases.map(\.hotkeyID)).count, 3)
+    }
+
+    func testShortcutTakenByAnotherAction() {
+        var s = AppSettings()
+        XCTAssertEqual(s.action(using: .openFolder, except: .toggleRecording), .openFolder)
+        XCTAssertNil(s.action(using: .openFolder, except: .openFolder), "its own shortcut")
+        s.setEnabled(false, for: .copyLast)
+        XCTAssertEqual(s.action(using: .copyLast, except: .openFolder), .copyLast, "a turned-off one still counts")
+        let shifted = KeyCombo(keyCode: KeyCombo.Key.f, modifiers: KeyCombo.Modifier.all)
+        XCTAssertNil(s.action(using: shifted, except: .toggleRecording))
+    }
+
+    func testShortcutsRoundTripAndOldRecordingShortcutWins() throws {
+        var s = AppSettings()
+        let custom = KeyCombo(keyCode: KeyCombo.Key.r, modifiers: KeyCombo.Modifier.control | KeyCombo.Modifier.shift)
+        s.setCombo(custom, for: .copyLast)
+        s.setEnabled(false, for: .openFolder)
+        let round = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(round.combo(for: .copyLast), custom)
+        XCTAssertFalse(round.isEnabled(.openFolder))
+
+        // Saved before the shortcuts existed, with ⌃⌥⌘F as the recording shortcut: it stays,
+        // and Open Recordings Folder, whose default it is, is turned off instead.
+        var old = AppSettings()
+        old.hotkey = .openFolder
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as! [String: Any]
+        for key in ["openFolderHotkey", "openFolderHotkeyEnabled", "copyLastHotkey", "copyLastHotkeyEnabled"] { json[key] = nil }
+        let loaded = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(loaded.hotkey, .openFolder)
+        XCTAssertFalse(loaded.isEnabled(.openFolder))
+        XCTAssertTrue(loaded.isEnabled(.copyLast))
     }
 
     func testOneBadValueKeepsTheOtherSettings() throws {
@@ -756,5 +797,66 @@ final class LocalizationTests: XCTestCase {
             AppLanguage.current = lang
             XCTAssertEqual(StopReason.user.userMessage, expected)
         }
+    }
+}
+
+final class PointerGestureTests: XCTestCase {
+    func testPressLabels() {
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 0, clickCount: 1), "Click")
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 1, clickCount: 2), "Double Right Click")
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 2, clickCount: 3), "Triple Middle Click")
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 3, clickCount: 2), "Back", "side buttons are named, never doubled")
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 4, clickCount: 1), "Forward")
+        XCTAssertEqual(PointerLabels.press(buttonNumber: 5, clickCount: 1), "Button 6")
+        XCTAssertEqual(PointerLabels.zoom(magnification: -0.1), "Zoom Out")
+        XCTAssertEqual(PointerLabels.rotate(degrees: -3), "Rotate ↻")
+    }
+
+    func testScrollDirectionFollowsTheLargerDelta() {
+        XCTAssertNil(ScrollDirection(deltaX: 0, deltaY: 0))
+        XCTAssertEqual(ScrollDirection(deltaX: 0, deltaY: 4), .up, "positive Y moves the content down: toward the top")
+        XCTAssertEqual(ScrollDirection(deltaX: 1, deltaY: -5), .down)
+        XCTAssertEqual(ScrollDirection(deltaX: 6, deltaY: 2), .left)
+        XCTAssertEqual(ScrollDirection(deltaX: -6, deltaY: 2), .right)
+    }
+
+    func testThinnedKeepsEndsAndSpacing() {
+        let points = (0...10).map { CGPoint(x: CGFloat($0), y: 0) }
+        let kept = TrailGeometry.thinned(points, minDistance: 3)
+        XCTAssertEqual(kept.first, points.first)
+        XCTAssertEqual(kept.last, points.last)
+        for (a, b) in zip(kept, kept.dropFirst().dropLast()) {
+            XCTAssertGreaterThanOrEqual(TrailGeometry.distance(a, b), 3)
+        }
+        XCTAssertEqual(TrailGeometry.thinned([CGPoint(x: 1, y: 1)], minDistance: 3), [CGPoint(x: 1, y: 1)])
+    }
+
+    func testSmoothedPassesThroughThePoints() {
+        let points = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 10), CGPoint(x: 20, y: 0), CGPoint(x: 30, y: 10)]
+        let curve = TrailGeometry.smoothed(points, samples: 4)
+        XCTAssertEqual(curve.count, 1 + 3 * 4)
+        XCTAssertEqual(curve.first, points[0])
+        for (i, point) in points.enumerated() {
+            let sample = curve[i * 4]
+            XCTAssertEqual(sample.x, point.x, accuracy: 0.0001)
+            XCTAssertEqual(sample.y, point.y, accuracy: 0.0001)
+        }
+    }
+
+    func testTaperedOutlineWidensTowardTheHead() {
+        let points = (0...4).map { CGPoint(x: CGFloat($0) * 10, y: 0) }
+        let outline = TrailGeometry.taperedOutline(points, tailWidth: 2, headWidth: 10)
+        XCTAssertEqual(outline.count, 10)
+        XCTAssertEqual(outline[0].y - outline[9].y, 2, accuracy: 0.0001, "tail width")
+        XCTAssertEqual(outline[4].y - outline[5].y, 10, accuracy: 0.0001, "head width")
+        XCTAssertTrue(TrailGeometry.taperedOutline([CGPoint(x: 1, y: 1)], tailWidth: 1, headWidth: 5).isEmpty)
+    }
+
+    func testEndDirection() {
+        let points = [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 20), CGPoint(x: 0, y: 40)]
+        let d = TrailGeometry.endDirection(points, lookBack: 10)
+        XCTAssertEqual(d?.x ?? 9, 0, accuracy: 0.0001)
+        XCTAssertEqual(d?.y ?? 9, 1, accuracy: 0.0001)
+        XCTAssertNil(TrailGeometry.endDirection([CGPoint(x: 3, y: 3), CGPoint(x: 3, y: 3)], lookBack: 10))
     }
 }

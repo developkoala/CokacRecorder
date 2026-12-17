@@ -11,11 +11,14 @@ private let log = Logger(subsystem: "com.cokac.CokacRecorder", category: "App")
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsStore = SettingsStore()
     private let permission = PermissionService()
-    private let hotkeys = HotkeyService()
-    /// ⌃⌥⌘F: opens the recordings folder (`KeyCombo.openFolder`).
-    private let folderHotkey = HotkeyService(id: 2)
-    /// Set while ⌃⌥⌘F is down, so the key's auto-repeat opens the folder once.
-    private var folderHotkeyHeld = false
+    /// One global shortcut per action (`ShortcutAction`): recording, opening the
+    /// recordings folder, copying the last video. All changeable in Settings › Shortcut.
+    private let shortcuts: [ShortcutAction: HotkeyService] = Dictionary(
+        uniqueKeysWithValues: ShortcutAction.allCases.map { ($0, HotkeyService(id: $0.hotkeyID)) }
+    )
+    private var hotkeys: HotkeyService { shortcuts[.toggleRecording]! }
+    /// The other actions whose key is down, so auto-repeat acts once per press.
+    private var heldShortcuts = Set<ShortcutAction>()
     private var gate = HotkeyToggleGate()
 
     private var coordinator: RecordingCoordinator!
@@ -124,15 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsModel = SettingsModel(
             store: settingsStore,
             coordinator: coordinator,
-            hotkeys: hotkeys,
+            hotkeys: shortcuts,
             permission: permission,
             feedback: feedback
         )
         settingsModel.onHotkeyRegistered = { [weak self] in self?.statusItem.hotkeyProblem = nil }
-        settingsModel.onHotkeyCaptureChanged = { [weak self] capturing in
-            guard let self else { return }
-            if capturing { self.folderHotkey.suspend() } else { self.folderHotkey.resume() }
-        }
         NSApp.mainMenu = MainMenu.make(openSettings: #selector(openSettingsFromMenu), target: self)
         observeWindows()
 
@@ -146,7 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeys.onRelease = { [weak self] in self?.gate.keyUp() }
         registerHotkey()
-        registerFolderHotkey()
+        registerShortcut(.openFolder) { [weak self] in self?.openRecordingsFolder() }
+        registerShortcut(.copyLast) { [weak self] in self?.copyLastVideo() }
 
         mouseOverlay = MouseIndicatorOverlay(coordinator: coordinator, settings: settingsStore)
         // The key display is on but this build has no Input Monitoring yet (a rebuild
@@ -210,20 +210,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func registerFolderHotkey() {
-        folderHotkey.onPress = { [weak self] in
-            guard let self, !self.folderHotkeyHeld else { return }
-            self.folderHotkeyHeld = true
-            self.openRecordingsFolder()
+    /// Wires the shortcut for `action` (not recording's) and registers it if it is on.
+    private func registerShortcut(_ action: ShortcutAction, perform: @escaping () -> Void) {
+        guard let service = shortcuts[action] else { return }
+        service.onPress = { [weak self] in
+            guard let self, !self.heldShortcuts.contains(action) else { return }
+            self.heldShortcuts.insert(action)
+            perform()
         }
-        folderHotkey.onRelease = { [weak self] in self?.folderHotkeyHeld = false }
+        service.onRelease = { [weak self] in self?.heldShortcuts.remove(action) }
+        let settings = settingsStore.settings
+        guard settings.isEnabled(action) else { return }
+        let combo = settings.combo(for: action)
         do {
-            try folderHotkey.register(.openFolder, validating: false)
+            try service.register(combo)
         } catch {
-            // Another app holds ⌃⌥⌘F: the menu's Open Recordings Folder still works.
+            // Another app holds the combination: the menu item still does the same, and
+            // Settings › Shortcut says why the shortcut does nothing.
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            log.error("Folder hotkey not registered: \(message, privacy: .public)")
+            log.error("Hotkey \(combo.displayString, privacy: .public) not registered: \(message, privacy: .public)")
+            settingsModel.hotkeyErrors[action] = message
         }
+    }
+
+    private func copyLastVideo() {
+        log.notice("Copying the last video (hotkey)")
+        statusItem.copyLastVideo()
     }
 
     private func openRecordingsFolder() {
@@ -240,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             log.error("Hotkey registration failed: \(message, privacy: .public)")
             statusItem.hotkeyProblem = "\(settingsStore.settings.hotkey.displayString): \(message)"
-            settingsModel.hotkeyError = message
+            settingsModel.hotkeyErrors[.toggleRecording] = message
         }
     }
 

@@ -50,7 +50,7 @@ struct OnboardingView: View {
             step(number: 2, title: L(ko: "단축키", en: "Shortcut", ja: "ショートカット", zh: "快捷键")) {
                 Text(LocalizedStringKey(L(ko: "어느 앱에서든 **\(model.settings.hotkey.displayString)** 를 누르면 마우스가 있는 화면의 녹화가 시작되고, 다시 누르면 종료됩니다. 단축키는 설정에서 바꿀 수 있습니다.", en: "In any app, press **\(model.settings.hotkey.displayString)** to start recording the screen under the mouse, and press it again to stop. You can change the shortcut in Settings.", ja: "どのアプリでも **\(model.settings.hotkey.displayString)** を押すと、マウスのある画面の録画が始まり、もう一度押すと終了します。ショートカットは設定で変更できます。", zh: "在任何应用中按 **\(model.settings.hotkey.displayString)** 即可开始录制鼠标所在的屏幕，再按一次停止。可在设置中更改快捷键。")))  // LocalizedStringKey: keeps the **bold**
                     .fixedSize(horizontal: false, vertical: true)
-                if let error = model.hotkeyError {
+                if let error = model.hotkeyErrors[.toggleRecording] {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }

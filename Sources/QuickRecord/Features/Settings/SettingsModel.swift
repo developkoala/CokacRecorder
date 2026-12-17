@@ -14,8 +14,11 @@ enum SettingsTab: Hashable {
 final class SettingsModel: ObservableObject {
     @Published var selectedTab: SettingsTab = .general
     @Published private(set) var settings: AppSettings
-    @Published var hotkeyError: String?
-    @Published var isCapturingHotkey = false
+    /// Why a shortcut could not be set or does nothing, per action.
+    @Published var hotkeyErrors: [ShortcutAction: String] = [:]
+    /// The shortcut being changed, if any: the next key pressed becomes it.
+    @Published private(set) var capturingAction: ShortcutAction?
+    var isCapturingHotkey: Bool { capturingAction != nil }
     @Published private(set) var usedBytes: Int64 = 0
     @Published private(set) var recordingCount = 0
     /// Where finished recordings go now (the store's folder).
@@ -36,17 +39,15 @@ final class SettingsModel: ObservableObject {
 
     let store: SettingsStore
     let coordinator: RecordingCoordinator
-    let hotkeys: HotkeyService
+    /// One service per shortcut (`ShortcutAction.hotkeyID`).
+    let hotkeys: [ShortcutAction: HotkeyService]
     let permission: PermissionService
     let feedback: FeedbackService
     var onHotkeyRegistered: (() -> Void)?
-    /// A new shortcut is being captured (true) or no longer (false): the app's other global
-    /// hotkeys (⌃⌥⌘F) step aside meanwhile, so the window sees them and can say they're taken.
-    var onHotkeyCaptureChanged: ((Bool) -> Void)?
 
     private var keyMonitor: Any?
 
-    init(store: SettingsStore, coordinator: RecordingCoordinator, hotkeys: HotkeyService,
+    init(store: SettingsStore, coordinator: RecordingCoordinator, hotkeys: [ShortcutAction: HotkeyService],
          permission: PermissionService, feedback: FeedbackService) {
         self.store = store
         self.coordinator = coordinator
@@ -204,14 +205,18 @@ final class SettingsModel: ObservableObject {
         refreshStorage()
     }
 
-    // MARK: Hotkey capture
+    // MARK: Shortcuts
 
-    func beginHotkeyCapture() {
-        guard !isCapturingHotkey else { return }
-        hotkeyError = nil
-        isCapturingHotkey = true
-        hotkeys.suspend()
-        onHotkeyCaptureChanged?(true)
+    /// The service holding the shortcut for `action`.
+    private func service(for action: ShortcutAction) -> HotkeyService? { hotkeys[action] }
+
+    func beginHotkeyCapture(for action: ShortcutAction) {
+        guard capturingAction == nil else { return }
+        hotkeyErrors[action] = nil
+        capturingAction = action
+        // Every shortcut of the app steps aside, so pressing one is seen here and can be
+        // reported as taken instead of doing what it does.
+        for service in hotkeys.values { service.suspend() }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             // Pass only Sendable values into the main-actor closure, not the NSEvent.
@@ -226,10 +231,10 @@ final class SettingsModel: ObservableObject {
 
     func cancelHotkeyCapture() {
         endCapture()
-        hotkeys.resume()
     }
 
     private func captured(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) {
+        guard let action = capturingAction else { return }
         let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
         if keyCode == UInt16(KeyCombo.Key.escape), flags.intersection([.command, .control, .option, .shift]).isEmpty {
             cancelHotkeyCapture()
@@ -243,31 +248,63 @@ final class SettingsModel: ObservableObject {
         let combo = KeyCombo(keyCode: UInt32(keyCode), modifiers: modifiers)
 
         if let problem = combo.validate() {
-            hotkeyError = problem.userMessage
+            hotkeyErrors[action] = problem.userMessage
+            return  // keep capturing
+        }
+        if let other = settings.action(using: combo, except: action) {
+            hotkeyErrors[action] = other.takenMessage
             return  // keep capturing
         }
         endCapture()
-        setHotkey(combo)
+        setHotkey(combo, for: action)
     }
 
-    func setHotkey(_ combo: KeyCombo) {
-        do {
-            try hotkeys.register(combo)
-            update { $0.hotkey = combo }
-            hotkeyError = nil
-            onHotkeyRegistered?()
-        } catch {
-            // The previous hotkey stays registered (HotkeyService restores it).
-            hotkeyError = error.localizedDescription
-            if hotkeys.current == nil { hotkeys.resume() }
+    /// Makes `combo` the shortcut for `action`. A turned-off one is only stored.
+    func setHotkey(_ combo: KeyCombo, for action: ShortcutAction) {
+        if let other = settings.action(using: combo, except: action) {
+            hotkeyErrors[action] = other.takenMessage
+            return
         }
+        guard settings.isEnabled(action), let service = service(for: action) else {
+            update { $0.setCombo(combo, for: action) }
+            hotkeyErrors[action] = nil
+            return
+        }
+        do {
+            try service.register(combo)
+            update { $0.setCombo(combo, for: action) }
+            hotkeyErrors[action] = nil
+            if action == .toggleRecording { onHotkeyRegistered?() }
+        } catch {
+            // The previous shortcut stays registered (HotkeyService restores it).
+            hotkeyErrors[action] = error.localizedDescription
+            if service.current == nil { service.resume() }
+        }
+    }
+
+    /// Turns a shortcut other than recording's on or off.
+    func setHotkeyEnabled(_ on: Bool, for action: ShortcutAction) {
+        guard action.canBeTurnedOff, let service = service(for: action) else { return }
+        hotkeyErrors[action] = nil
+        if on {
+            do {
+                try service.register(settings.combo(for: action))
+            } catch {
+                // Kept on, so it is tried again at the next launch; the error says why it
+                // does nothing now (most often another app holds the combination).
+                hotkeyErrors[action] = error.localizedDescription
+            }
+        } else {
+            service.unregister()
+        }
+        update { $0.setEnabled(on, for: action) }
     }
 
     private func endCapture() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        isCapturingHotkey = false
-        onHotkeyCaptureChanged?(false)
+        capturingAction = nil
+        for service in hotkeys.values { service.resume() }
     }
 }
 

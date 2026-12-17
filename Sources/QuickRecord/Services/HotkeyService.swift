@@ -41,15 +41,10 @@ final class HotkeyService {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private var suspendedCombo: KeyCombo?
-    /// Whether `register` checks the combination; kept for `resume`.
-    private var validates = true
 
     /// Registers `combo`. If that fails the previous hotkey is registered again.
-    /// - Parameter validating: checks `combo` as a recording shortcut (`KeyCombo.validate`);
-    ///   off for the app's own fixed shortcuts.
-    func register(_ combo: KeyCombo, validating: Bool = true) throws {
-        if validating, let error = combo.validate() { throw HotkeyError.invalid(error) }
-        validates = validating
+    func register(_ combo: KeyCombo) throws {
+        if let error = combo.validate() { throw HotkeyError.invalid(error) }
         try installHandlerIfNeeded()
         let previous = current ?? suspendedCombo
         unregister()
@@ -86,7 +81,7 @@ final class HotkeyService {
     func resume() {
         guard let combo = suspendedCombo else { return }
         suspendedCombo = nil
-        try? register(combo, validating: validates)
+        try? register(combo)
     }
 
     private func registerRaw(_ combo: KeyCombo) throws {

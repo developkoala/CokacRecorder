@@ -24,6 +24,7 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
     public enum Key {
         public static let r: UInt32 = 0x0F
         public static let f: UInt32 = 0x03
+        public static let c: UInt32 = 0x08
         public static let escape: UInt32 = 0x35
         public static let space: UInt32 = 0x31
         public static let tab: UInt32 = 0x30
@@ -40,10 +41,15 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         modifiers: Modifier.control | Modifier.option | Modifier.command
     )
 
-    /// Opens the recordings folder in Finder (the user's decision, 2026-12-17): fixed,
-    /// not a setting, so the recording shortcut may not take it.
+    /// Default for opening the recordings folder in Finder (`ShortcutAction.openFolder`).
     public static let openFolder = KeyCombo(
         keyCode: Key.f,
+        modifiers: Modifier.control | Modifier.option | Modifier.command
+    )
+
+    /// Default for copying the newest recording again (`ShortcutAction.copyLast`).
+    public static let copyLast = KeyCombo(
+        keyCode: Key.c,
         modifiers: Modifier.control | Modifier.option | Modifier.command
     )
 
@@ -109,14 +115,12 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         case escapeNotAllowed
         case needsCommandOrControl
         case reservedBySystem
-        case usedForOpenFolder
 
         public var userMessage: String {
             switch self {
             case .escapeNotAllowed: return L(ko: "Esc 키는 단축키로 쓸 수 없습니다.", en: "Esc can't be used as a shortcut.", ja: "Escキーはショートカットに使えません。", zh: "Esc 键不能用作快捷键。")
             case .needsCommandOrControl: return L(ko: "⌘ 또는 ⌃ 키를 함께 눌러야 합니다. (F1–F20은 예외)", en: "Include ⌘ or ⌃ (F1–F20 work alone).", ja: "⌘または⌃と一緒に押してください（F1〜F20は単独可）。", zh: "请同时按下 ⌘ 或 ⌃（F1–F20 可单独使用）。")
             case .reservedBySystem: return L(ko: "macOS가 이미 사용하는 단축키입니다.", en: "macOS already uses this shortcut.", ja: "このショートカットはmacOSが使用しています。", zh: "macOS 已使用此快捷键。")
-            case .usedForOpenFolder: return L(ko: "녹화 폴더 열기에 쓰는 단축키입니다.", en: "This shortcut opens the recordings folder.", ja: "このショートカットは録画フォルダを開くのに使われています。", zh: "此快捷键用于打开录制文件夹。")
             }
         }
     }
@@ -127,7 +131,6 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         if keyCode == Key.escape { return .escapeNotAllowed }
         let normalized = KeyCombo(keyCode: keyCode, modifiers: modifiers & Modifier.all)
         if KeyCombo.reserved.contains(normalized) { return .reservedBySystem }
-        if normalized == KeyCombo.openFolder { return .usedForOpenFolder }
         if isFunctionKey { return nil }
         if !hasCommand && !hasControl { return .needsCommandOrControl }
         return nil

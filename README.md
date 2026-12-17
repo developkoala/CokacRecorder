@@ -126,7 +126,12 @@ Settings › Storage › Location › “Change…” picks a folder for finishe
 
 ## How it works
 
-`⌃⌥⌘F` opens the recordings folder in Finder from any app, with the newest recording selected (fixed, not a setting; also shown next to “Open Recordings Folder” in the menu, which does the same). With no recording in the folder, the folder just opens. If another app already holds it, only the menu item works.
+Two more global shortcuts, both on by default:
+
+- `⌃⌥⌘F` opens the recordings folder in Finder from any app, with the newest recording selected and Finder brought to the front, the same as “Open Recordings Folder” in the menu. With no recording in the folder, the folder just opens.
+- `⌃⌥⌘C` copies the last video to the clipboard again, the same as “Copy Last Video Again” in the menu; a beep when there is no recording yet.
+
+Settings › Shortcut changes all three shortcuts and turns these two on or off (`ShortcutAction` in `QuickRecordCore/Models/Shortcuts.swift`). The menu shows each one next to its item while it is on. If another app already holds a combination, Settings says so and only the menu item works.
 
 1. Pressing the shortcut (default `⌃⌥⌘R`) checks the permission, the storage limit and free disk space (the configured floor + 1.2 GB, 1.5 GB by default).
 2. The display under the pointer is chosen and kept until the end. If the pointer is off every screen, the nearest display is used, then the main display.
@@ -154,7 +159,7 @@ If any step fails, the clipboard is left as it was, and a warning icon and the c
 
 While recording, a transparent window over the screen (`MouseIndicatorOverlay`) draws the input into the video. It ignores the mouse and never takes focus.
 
-- **Clicks and drags** (Settings › Recording › “Show clicks and drags”, on by default, only while the cursor is shown): a circle and a ripple where a button goes down, the drag path as a line, and the words Click · Drag · Drop. Mouse events come from a global monitor, which needs no extra permission.
+- **Mouse and trackpad gestures** (Settings › Recording › “Show mouse and trackpad gestures”, on by default, only while the cursor is shown): a press springs a circle in and sends out a ripple, one per click of a double or triple click; a drag leaves a comet-like tail (a smooth ribbon, wide at the cursor, over a fainter line of the whole path, with a dot where it started); a drop bursts a green ring and puts an arrowhead at the end of the path. Middle, Back and Forward buttons are named. Scrolling (with its direction), pinch to zoom, rotate, smart zoom and swipe show a purple badge under the pointer, and a force click changes the word and ripples again. Each step has its colour (press yellow, drag blue, drop green, other gestures purple) and a word next to the pointer that pops in and follows it. Mouse and trackpad events come from a global monitor, which needs no extra permission. The pure parts (names, scroll direction, trail geometry) are in `QuickRecordCore/Policies/PointerGestures.swift`.
 - **Keystrokes** (Settings › Recording › “Show keystrokes”, on by default): typed characters join in one cap; shortcuts and Return, Tab, Delete, Esc, arrows and F-keys each get their own cap. ⌘ ⌃ ⌥ show the moment they go down, and the last cap stays pressed in while keys are held. Position (21 steps on each axis) and text size (12–48 pt) can be chosen. Needs the Input Monitoring permission (see “Permissions”). The display rules are in `QuickRecordCore/Policies/Keystrokes.swift`.
 
 ## Where the PRD was made concrete or interpreted
@@ -162,7 +167,7 @@ While recording, a transparent window over the screen (`MouseIndicatorOverlay`) 
 - **Default resolution:** “up to 1920×1080”. Keeps the aspect ratio, never upscales, rounds to even pixels. Portrait displays get a 1080×1920 box. “Original” is scaled down to the codec’s limit (H.264 4096×2304, HEVC 8192×4320).
 - **Default codec:** H.264 (PRD 5.2). HEVC was the default for a while to make files smaller, but HEVC files actually came out larger, so it went back to H.264 (decided 2026-12-15): macOS decides the bitrate. Settings saved while HEVC was the default are not carried over (`videoCodecV2` key). HEVC is for recording sources larger than 4096×2304 at full size.
 - **`failed` state:** a failure moves to `failed`, which returns to `idle` after 5 seconds. A new recording can be started with the shortcut right away, even in `failed`.
-- **Shortcut conflicts:** registered with `kEventHotKeyExclusive`, so a combination another app already uses fails. If a new key fails to register, the previous one is registered again. ⌘ or ⌃ is required (F1–F20 may stand alone), and shortcuts macOS reserves are refused, as is ⌃⌥⌘F, which opens the recordings folder (see “How it works”).
+- **Shortcut conflicts:** registered with `kEventHotKeyExclusive`, so a combination another app already uses fails. If a new key fails to register, the previous one is registered again. ⌘ or ⌃ is required (F1–F20 may stand alone), and shortcuts macOS reserves are refused. No two of the app’s shortcuts can be the same, turned-off ones included. Settings saved before the folder and copy shortcuts existed keep their recording shortcut: if it was ⌃⌥⌘F or ⌃⌥⌘C, that shortcut is turned off instead.
 - **Windows left out of the recording:** the app’s own windows (Settings, onboarding, alerts, About) are left out, including ones opened during a recording: the stream’s filter is updated when one appears, so it can show for a moment before that. The menu bar icon belongs to the app, so it doesn’t appear in the video either. The click and key display window is not left out, since it has to be in the video (windows are excluded one by one, not the whole app).
 - **Cleanup grace period:** “don’t delete right away” was set as “protected for 1 hour after copying”.
 - **Notification text and UI:** written in Korean, English, Japanese and Simplified Chinese (see “Languages”).

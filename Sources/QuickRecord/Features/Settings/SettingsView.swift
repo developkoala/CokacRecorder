@@ -112,31 +112,17 @@ private struct HotkeySettings: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent(L(ko: "녹화 시작/종료", en: "Start/stop recording", ja: "録画の開始/停止", zh: "开始/停止录制")) {
-                    HStack {
-                        Text(model.isCapturingHotkey ? L(ko: "새 단축키를 누르세요…", en: "Press the new shortcut…", ja: "新しいショートカットを押してください…", zh: "请按下新快捷键…") : model.settings.hotkey.displayString)
-                            .font(.system(.body, design: .monospaced))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.15)))
-                            .accessibilityLabel(L(ko: "현재 단축키 \(model.settings.hotkey.displayString)", en: "Current shortcut \(model.settings.hotkey.displayString)", ja: "現在のショートカット \(model.settings.hotkey.displayString)", zh: "当前快捷键 \(model.settings.hotkey.displayString)"))
-                        if model.isCapturingHotkey {
-                            Button(L(ko: "취소", en: "Cancel", ja: "キャンセル", zh: "取消")) { model.cancelHotkeyCapture() }
-                        } else {
-                            Button(L(ko: "변경…", en: "Change…", ja: "変更…", zh: "更改…")) { model.beginHotkeyCapture() }
-                        }
-                    }
-                }
-                if let error = model.hotkeyError {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button(L(ko: "기본값(⌃⌥⌘R)으로 되돌리기", en: "Reset to default (⌃⌥⌘R)", ja: "デフォルト（⌃⌥⌘R）に戻す", zh: "恢复默认（⌃⌥⌘R）")) { model.setHotkey(.defaultToggle) }
-                    .disabled(model.settings.hotkey == .defaultToggle || model.isCapturingHotkey)
+                ShortcutRow(model: model, action: .toggleRecording)
             }
             Section {
-                Text(L(ko: "같은 단축키로 녹화를 시작하고 종료합니다. 다른 앱을 사용하는 중에도 동작하며, 손쉬운 사용이나 입력 모니터링 권한은 필요하지 않습니다. ⌘ 또는 ⌃를 포함해야 합니다(F1–F20은 단독 사용 가능). 변경 중 Esc를 누르면 취소됩니다. 녹화 폴더는 어디서든 ⌃⌥⌘F로 열 수 있습니다(이 조합은 녹화 단축키로 쓸 수 없습니다).", en: "The same shortcut starts and stops recording, even while you use other apps, without Accessibility or Input Monitoring permission. It must include ⌘ or ⌃ (F1–F20 work alone). Press Esc while changing to cancel. ⌃⌥⌘F opens the recordings folder from anywhere (it can't be the recording shortcut).", ja: "同じショートカットで録画を開始・停止します。他のアプリを使用中でも動作し、アクセシビリティや入力監視の許可は不要です。⌘または⌃を含める必要があります（F1〜F20は単独可）。変更中にEscを押すとキャンセルされます。録画フォルダはどこからでも⌃⌥⌘Fで開けます（この組み合わせは録画のショートカットには使えません）。", zh: "同一快捷键用于开始和停止录制。使用其他应用时也有效，且无需辅助功能或输入监控权限。必须包含 ⌘ 或 ⌃（F1–F20 可单独使用）。更改时按 Esc 取消。在任何地方按 ⌃⌥⌘F 可打开录制文件夹（此组合不能用作录制快捷键）。"))
+                ShortcutRow(model: model, action: .openFolder)
+                ShortcutRow(model: model, action: .copyLast)
+            }
+            Section {
+                Text(L(ko: "어느 앱을 사용하는 중에도 동작하며, 손쉬운 사용이나 입력 모니터링 권한은 필요하지 않습니다. 녹화 단축키는 같은 키로 녹화를 시작하고 종료합니다. 녹화 폴더 열기는 가장 최근 영상을 선택한 채 Finder를 열고, 마지막 영상 복사는 그 영상을 클립보드에 다시 복사합니다. 단축키는 ⌘ 또는 ⌃를 포함해야 하고(F1–F20은 단독 사용 가능), 서로 겹칠 수 없습니다. 변경 중 Esc를 누르면 취소됩니다.",
+                       en: "They work while you use any app, without Accessibility or Input Monitoring permission. The recording shortcut starts and stops recording with the same keys. Open recordings folder opens Finder with the newest recording selected, and Copy last video copies it to the clipboard again. A shortcut must include ⌘ or ⌃ (F1–F20 work alone), and no two can be the same. Press Esc while changing to cancel.",
+                       ja: "どのアプリを使用中でも動作し、アクセシビリティや入力監視の許可は不要です。録画のショートカットは同じキーで録画を開始・停止します。録画フォルダを開くは最新の録画を選択した状態でFinderを開き、最後の動画をコピーはその動画をもう一度クリップボードにコピーします。ショートカットには⌘または⌃を含める必要があり（F1〜F20は単独可）、互いに重複できません。変更中にEscを押すとキャンセルされます。",
+                       zh: "使用任何应用时都有效，且无需辅助功能或输入监控权限。录制快捷键用同一组按键开始和停止录制。“打开录制文件夹”会打开访达并选中最新的录制，“复制最近的视频”会将其再次复制到剪贴板。快捷键必须包含 ⌘ 或 ⌃（F1–F20 可单独使用），且不能互相重复。更改时按 Esc 取消。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -144,6 +130,53 @@ private struct HotkeySettings: View {
         }
         .formStyle(.grouped)
         .onDisappear { if model.isCapturingHotkey { model.cancelHotkeyCapture() } }
+    }
+}
+
+/// One shortcut: its keys, Change…, Reset to default, and for the optional ones an on/off
+/// switch.
+private struct ShortcutRow: View {
+    @ObservedObject var model: SettingsModel
+    let action: ShortcutAction
+
+    private var combo: KeyCombo { model.settings.combo(for: action) }
+    private var isOn: Bool { model.settings.isEnabled(action) }
+    private var isCapturing: Bool { model.capturingAction == action }
+
+    var body: some View {
+        if action.canBeTurnedOff {
+            Toggle(action.title, isOn: Binding(
+                get: { isOn },
+                set: { model.setHotkeyEnabled($0, for: action) }
+            ))
+            .disabled(model.isCapturingHotkey)
+        }
+        LabeledContent(action.canBeTurnedOff ? L(ko: "단축키", en: "Shortcut", ja: "ショートカット", zh: "快捷键") : action.title) {
+            HStack {
+                Text(isCapturing ? L(ko: "새 단축키를 누르세요…", en: "Press the new shortcut…", ja: "新しいショートカットを押してください…", zh: "请按下新快捷键…") : combo.displayString)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(isOn ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.15)))
+                    .accessibilityLabel(L(ko: "\(action.title) 단축키 \(combo.displayString)", en: "\(action.title) shortcut \(combo.displayString)", ja: "\(action.title)のショートカット \(combo.displayString)", zh: "\(action.title)快捷键 \(combo.displayString)"))
+                if isCapturing {
+                    Button(L(ko: "취소", en: "Cancel", ja: "キャンセル", zh: "取消")) { model.cancelHotkeyCapture() }
+                } else {
+                    Button(L(ko: "변경…", en: "Change…", ja: "変更…", zh: "更改…")) { model.beginHotkeyCapture(for: action) }
+                        .disabled(model.isCapturingHotkey)
+                }
+            }
+        }
+        if let error = model.hotkeyErrors[action] {
+            Label(error, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        Button(L(ko: "기본값(\(action.defaultCombo.displayString))으로 되돌리기", en: "Reset to default (\(action.defaultCombo.displayString))", ja: "デフォルト（\(action.defaultCombo.displayString)）に戻す", zh: "恢复默认（\(action.defaultCombo.displayString)）")) {
+            model.setHotkey(action.defaultCombo, for: action)
+        }
+        .disabled(combo == action.defaultCombo || model.isCapturingHotkey)
     }
 }
 
@@ -174,9 +207,9 @@ private struct RecordingSettings: View {
                     ForEach(AppSettings.supportedFrameRates, id: \.self) { Text("\($0) fps").tag($0) }
                 }
                 Toggle(L(ko: "마우스 커서 표시", en: "Show the mouse pointer", ja: "マウスポインタを表示", zh: "显示鼠标指针"), isOn: model.binding(\.showsCursor))
-                Toggle(L(ko: "클릭·드래그 표시", en: "Show clicks and drags", ja: "クリックとドラッグを表示", zh: "显示点击和拖动"), isOn: model.binding(\.showsMouseClicks))
+                Toggle(L(ko: "마우스·트랙패드 동작 표시", en: "Show mouse and trackpad gestures", ja: "マウスとトラックパッドの操作を表示", zh: "显示鼠标和触控板操作"), isOn: model.binding(\.showsMouseClicks))
                     .disabled(!model.settings.showsCursor)
-                Text(L(ko: "녹화 중 마우스 버튼을 누른 위치에 원과 퍼지는 링이 그려지고, 드래그하는 동안에는 원이 커서를 따라가며 지나온 경로가 선으로 남습니다. 옆에 Click · Drag · Drop이 글자로 표시됩니다. 누를 때는 노란색, 드래그 중에는 파란색, 놓은 곳은 초록색이며, 오른쪽·더블·트리플 클릭은 Right Click, Double Click처럼 글자로 구분됩니다. 커서 표시가 켜져 있을 때만 적용됩니다.", en: "While recording, a circle and an expanding ring mark where a mouse button goes down; during a drag the circle follows the pointer and the path is drawn as a line, with Click · Drag · Drop written next to it. Pressing is yellow, dragging blue and dropping green; right, double and triple clicks are named, as in Right Click or Double Click. Applies only when the pointer is shown.", ja: "録画中、マウスボタンを押した位置に円と広がるリングが描かれ、ドラッグ中は円がポインタに付いて動き、通った経路が線で残ります。横に Click · Drag · Drop と表示されます。押したときは黄色、ドラッグ中は青、離した位置は緑で、右・ダブル・トリプルクリックは Right Click、Double Click のように文字で区別されます。ポインタ表示がオンのときのみ有効です。", zh: "录制时，按下鼠标按键的位置会出现一个圆圈和扩散的圆环；拖动时圆圈跟随指针，经过的路径以线条显示，旁边标注 Click · Drag · Drop。按下时为黄色，拖动时为蓝色，松开处为绿色；右键、双击、三击会以 Right Click、Double Click 等文字区分。仅在显示鼠标指针时生效。"))
+                Text(L(ko: "녹화 중 마우스와 트랙패드 동작을 영상에 표시합니다. 누르면 원이 탄력 있게 줄어들며 파문이 퍼지고(더블·트리플 클릭은 2·3겹), 드래그하면 커서 쪽이 굵은 꼬리와 지나온 경로가 남으며, 놓은 곳에는 초록 링과 방향 화살표가 나타납니다. 스크롤, 확대·축소, 회전, 스마트 줌, 스와이프, 포스 클릭도 커서 아래에 표시됩니다. 누를 때는 노란색, 드래그는 파란색, 놓은 곳은 초록색, 그 밖의 동작은 보라색이며, 옆에 Click · Drag · Drop · Scroll ↓처럼 글자로 무엇을 했는지 표시됩니다. 커서 표시가 켜져 있을 때만 적용됩니다.", en: "Shows what the mouse and trackpad do while recording. A press springs a circle in and sends out a ripple (two or three for a double or triple click); a drag leaves a tail, thick at the cursor, over the path taken; a drop shows a green ring and an arrow pointing the way it went. Scrolling, zooming, rotating, smart zoom, swiping and force clicks show under the pointer too. Pressing is yellow, dragging blue, dropping green and other gestures purple, with a word such as Click, Drag, Drop or Scroll ↓ next to the pointer. Applies only when the pointer is shown.", ja: "録画中のマウスとトラックパッドの操作を表示します。押すと円が弾むように縮んで波紋が広がり（ダブル・トリプルクリックは2重・3重）、ドラッグするとカーソル側が太い尾と通った経路が残り、離した位置には緑の輪と方向を示す矢印が出ます。スクロール、拡大・縮小、回転、スマートズーム、スワイプ、強めのクリックもポインタの下に表示されます。押したときは黄色、ドラッグは青、離した位置は緑、その他の操作は紫で、横に Click · Drag · Drop · Scroll ↓ のように文字で表示されます。ポインタ表示がオンのときのみ有効です。", zh: "录制时显示鼠标和触控板的操作。按下时圆圈带弹性地收缩并扩散波纹（双击、三击为两圈、三圈）；拖动时留下靠近指针一侧较粗的尾迹和经过的路径；松开处出现绿色圆环和指示方向的箭头。滚动、缩放、旋转、智能缩放、轻扫和用力点按也会显示在指针下方。按下为黄色，拖动为蓝色，松开处为绿色，其他操作为紫色，旁边以 Click、Drag、Drop、Scroll ↓ 等文字标注。仅在显示鼠标指针时生效。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

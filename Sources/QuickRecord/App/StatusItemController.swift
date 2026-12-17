@@ -196,7 +196,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         let items = coordinator.store.recent
         let last = items.first
-        let recopy = action(L(ko: "마지막 영상 다시 복사", en: "Copy Last Video Again", ja: "最後の動画をもう一度コピー", zh: "再次复制最近的视频"), #selector(copyItem(_:)))
+        let recopy = action(withShortcut(L(ko: "마지막 영상 다시 복사", en: "Copy Last Video Again", ja: "最後の動画をもう一度コピー", zh: "再次复制最近的视频"), .copyLast), #selector(copyItem(_:)))
         recopy.representedObject = last?.id
         recopy.isEnabled = last != nil
         menu.addItem(recopy)
@@ -217,11 +217,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         recentItem.submenu = recentMenu
         menu.addItem(recentItem)
-        let folderItem = action(L(ko: "녹화 폴더 열기", en: "Open Recordings Folder", ja: "録画フォルダを開く", zh: "打开录制文件夹"), #selector(openFolder))
-        // Shows the global ⌃⌥⌘F (`KeyCombo.openFolder`) next to the item.
-        folderItem.keyEquivalent = "f"
-        folderItem.keyEquivalentModifierMask = [.control, .option, .command]
-        menu.addItem(folderItem)
+        menu.addItem(action(withShortcut(L(ko: "녹화 폴더 열기", en: "Open Recordings Folder", ja: "録画フォルダを開く", zh: "打开录制文件夹"), .openFolder), #selector(openFolder)))
         menu.addItem(.separator())
 
         let settingsItem = action(L(ko: "설정…", en: "Settings…", ja: "設定…", zh: "设置…"), #selector(openSettings))
@@ -308,6 +304,28 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func copyItem(_ sender: Any?) {
         guard let item = item(from: sender) else { return }
+        copyToClipboard(item)
+    }
+
+    /// The global shortcut for `action`, when it is on, after the title as the recording item
+    /// shows its own: "Open Recordings Folder  (⌃⌥⌘F)".
+    private func withShortcut(_ title: String, _ action: ShortcutAction) -> String {
+        let current = settings.settings
+        guard current.isEnabled(action) else { return title }
+        return "\(title)  (\(current.combo(for: action).displayString))"
+    }
+
+    /// The copy-last shortcut (`ShortcutAction.copyLast`): the same as Copy Last Video Again
+    /// in the menu. With no recording yet, a beep.
+    func copyLastVideo() {
+        guard let last = coordinator.store.recent.first else {
+            NSSound.beep()
+            return
+        }
+        copyToClipboard(last)
+    }
+
+    private func copyToClipboard(_ item: RecordingItem) {
         switch coordinator.copy(item) {
         case .copied:
             flash("checkmark.circle.fill")

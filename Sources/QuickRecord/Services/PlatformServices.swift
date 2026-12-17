@@ -147,12 +147,31 @@ final class ClipboardService: ClipboardWriting {
 
 extension RecordingStore {
     /// Opens the recordings folder in Finder with the newest recording selected
-    /// (`newestExistingURL`), or just the folder when it holds no recording.
+    /// (`newestExistingURL`), or just the folder when it holds no recording, and brings
+    /// Finder to the front.
+    ///
+    /// Since macOS 14 activation is cooperative: Finder comes forward only if the app that
+    /// asks is the active one and hands activation over. Called from its shortcut, CokacRecorder is
+    /// in the background, so the Finder window opened behind the app in use. So: take
+    /// activation first (the key press was the user asking CokacRecorder for something),
+    /// yield it to Finder, then open; and if Finder still isn't in front, ask it directly.
     func revealNewestInFinder() {
+        let finderID = "com.apple.finder"
+        NSApp.activate()
+        NSApp.yieldActivation(toApplicationWithBundleIdentifier: finderID)
         if let newest = newestExistingURL {
             NSWorkspace.shared.activateFileViewerSelecting([newest])
         } else {
             NSWorkspace.shared.open(recordingsDirectory)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier != finderID,
+                  let finder = NSRunningApplication.runningApplications(withBundleIdentifier: finderID).first
+            else { return }
+            Logger(subsystem: "com.cokac.CokacRecorder", category: "Folder")
+                .notice("Finder not in front after opening the folder; activating it")
+            finder.activate(options: [])
         }
     }
 }

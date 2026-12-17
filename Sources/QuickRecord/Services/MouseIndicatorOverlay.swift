@@ -6,9 +6,10 @@ import QuickRecordCore
 private let log = Logger(subsystem: "com.cokac.CokacRecorder", category: "InputOverlay")
 
 /// Draws input over the recorded display while recording, so it shows up in the video:
-/// - clicks and drags: a ring where a button goes down, a circle that follows the cursor
-///   while the button is held, the drag path as a line, and the words Click / Drag /
-///   Drop, each step in its own colour;
+/// - the pointer's gestures (`IndicatorView`): presses with a springy circle and ripples,
+///   drags with a comet-like trail, drops with a burst and an arrowhead, and scrolling and
+///   the trackpad's gestures with a badge, each with its word (Click / Drag / Drop /
+///   Scroll ↓ / Zoom In …) and each step in its own colour;
 /// - keys (when turned on in settings): every key pressed, in a row at the place chosen
 ///   in settings (bottom centre by default), led by a keyboard symbol so the row is not
 ///   taken for a caption. The last key's cap stays pressed in while keys are down, so a
@@ -92,16 +93,18 @@ final class MouseIndicatorOverlay {
     }
 
     private func startMouse(origin: NSPoint, view: IndicatorView) {
+        // Every pointer gesture, not only presses (the user's decision, 2026-12-17):
+        // scrolling and the trackpad's pinch, rotate, smart zoom, swipe and force click.
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [
             .leftMouseDown, .leftMouseDragged, .leftMouseUp,
             .rightMouseDown, .rightMouseDragged, .rightMouseUp,
             .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+            .scrollWheel, .magnify, .rotate, .smartMagnify, .swipe, .pressure,
         ]) { [weak view] event in
+            guard let input = PointerInput(event) else { return }
             let global = NSEvent.mouseLocation
-            let type = event.type
-            let clickCount = event.clickCount
             MainActor.assumeIsolated {
-                view?.handle(type: type, clickCount: clickCount, at: NSPoint(x: global.x - origin.x, y: global.y - origin.y))
+                view?.handle(input, at: CGPoint(x: global.x - origin.x, y: global.y - origin.y))
             }
         }
     }
@@ -250,56 +253,215 @@ private func keyTapCallback(
     return Unmanaged.passUnretained(event)
 }
 
-/// Layer-backed drawing of one press at a time.
+/// What the overlay passes on from one pointer event: only plain values, read for the
+/// event's own type (NSEvent raises for a field its type does not have).
+enum PointerInput {
+    case down(buttonNumber: Int, clickCount: Int)
+    case dragged
+    case up
+    case scroll(deltaX: Double, deltaY: Double)
+    case magnify(Double)
+    case rotate(degrees: Double)
+    case smartMagnify
+    case swipe
+    case pressure(stage: Int)
+
+    init?(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            self = .down(buttonNumber: event.buttonNumber, clickCount: event.clickCount)
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            self = .dragged
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            self = .up
+        case .scrollWheel:
+            self = .scroll(deltaX: Double(event.scrollingDeltaX), deltaY: Double(event.scrollingDeltaY))
+        case .magnify:
+            self = .magnify(Double(event.magnification))
+        case .rotate:
+            self = .rotate(degrees: Double(event.rotation))
+        case .smartMagnify:
+            self = .smartMagnify
+        case .swipe:
+            self = .swipe
+        case .pressure:
+            self = .pressure(stage: event.stage)
+        default:
+            return nil
+        }
+    }
+}
+
+/// A word next to the cursor ("Click", "Drag", "Scroll ↓"): white outline, black pill
+/// with a border in the step's colour, white bold text. It pops in when it appears or its
+/// word changes, and glides after the cursor during a drag.
+@MainActor
+private final class PillLabel {
+    let group = CALayer()
+    private let outline = CALayer()
+    private let pill = CALayer()
+    private let text = CATextLayer()
+    private let font = NSFont.systemFont(ofSize: 15, weight: .bold)
+    private var title = ""
+
+    var layers: [CALayer] { [group, outline, pill, text] }
+
+    init() {
+        outline.backgroundColor = NSColor.white.cgColor
+        outline.cornerRadius = 10
+        pill.backgroundColor = NSColor.black.withAlphaComponent(0.85).cgColor
+        pill.cornerRadius = 8
+        pill.borderWidth = 2
+        text.font = font
+        text.fontSize = font.pointSize
+        text.foregroundColor = NSColor.white.cgColor
+        text.alignmentMode = .center
+        pill.addSublayer(text)
+        group.addSublayer(outline)
+        group.addSublayer(pill)
+        group.opacity = 0
+    }
+
+    private var isVisible: Bool { (group.presentation()?.opacity ?? group.opacity) > 0.01 }
+
+    /// Shows `title` above and to the right of `point`, flipped inward at the right and top
+    /// edges of `bounds`. With `follow`, it glides there instead of jumping.
+    func show(_ title: String, color: NSColor, near point: CGPoint, offset: CGFloat, in bounds: CGRect, follow: Bool) {
+        let wasVisible = isVisible
+        let changed = title != self.title || !wasVisible
+        self.title = title
+        let textSize = NSAttributedString(string: title, attributes: [.font: font]).size()
+        let padding = NSSize(width: 10, height: 5)
+        let line: CGFloat = 2
+        let pillSize = NSSize(width: ceil(textSize.width) + padding.width * 2, height: ceil(textSize.height) + padding.height * 2)
+        let size = NSSize(width: pillSize.width + line * 2, height: pillSize.height + line * 2)
+        var origin = CGPoint(x: point.x + offset, y: point.y + offset)
+        if origin.x + size.width > bounds.maxX { origin.x = point.x - offset - size.width }
+        if origin.y + size.height > bounds.maxY { origin.y = point.y - offset - size.height }
+        let center = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        group.removeAnimation(forKey: "fade")
+        group.bounds = CGRect(origin: .zero, size: size)
+        outline.frame = group.bounds
+        pill.frame = CGRect(x: line, y: line, width: pillSize.width, height: pillSize.height)
+        text.frame = CGRect(x: padding.width, y: padding.height, width: ceil(textSize.width), height: ceil(textSize.height))
+        text.string = title
+        pill.borderColor = color.cgColor
+        group.opacity = 1
+        if !(follow && wasVisible) { group.position = center }
+        CATransaction.commit()
+
+        if follow && wasVisible {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.12)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            group.position = center
+            CATransaction.commit()
+        }
+        if changed {
+            IndicatorView.spring(group, keyPath: "transform.scale", from: wasVisible ? 1.18 : 0.55, to: 1)
+        }
+    }
+
+    func fadeOut(duration: CFTimeInterval) {
+        IndicatorView.fadeOut(group, duration: duration)
+    }
+
+    /// Stays for `hold`, then fades: started again by every event of a continuing gesture.
+    func holdThenFade(hold: CFTimeInterval, fade: CFTimeInterval) {
+        IndicatorView.holdThenFade(group, hold: hold, fade: fade)
+    }
+}
+
+/// Layer-backed drawing of the pointer's gestures and of the keys.
 ///
 /// Every mark is drawn in stacked strokes — black outside, white inside, the step
 /// colour in the middle — so it shows against any background: on a light screen the
 /// black edge stands out, on a dark one the white edge does. A soft shadow adds depth.
-/// The middle colour tells the step apart (`Step`): Click yellow, Drag blue, Drop green.
+/// The middle colour tells the step apart (`Step`): Click yellow, Drag blue, Drop green,
+/// and purple for gestures that press nothing (scroll, zoom, rotate, swipe).
+///
+/// Mouse (the user's decision, 2026-12-17: livelier, and every gesture):
+/// - a press springs the circle in and a release bounces it back; a double or triple
+///   click sends out two or three ripples;
+/// - a drag leaves a comet: a smooth tapered tail, wide at the cursor, over a fainter
+///   line of the whole path, with a dot where it started;
+/// - a drop bursts a green ring and puts an arrowhead at the end of the path;
+/// - the word pops in and glides after the cursor;
+/// - scroll, pinch, rotate, smart zoom and swipe show a badge under the cursor with
+///   their own word; a force click changes the word and ripples again.
 @MainActor
 private final class IndicatorView: NSView {
     /// Strokes from bottom to top: (colour role, line width).
     private enum Ink { case black, white, step }
 
     /// Each step of a press in its own colour (the user's decision, 2026-12-15), on the
-    /// circle, the ring, the word's border and the drag line. Which button was pressed
-    /// shows in the word instead ("Right Click").
+    /// circle, the ring, the word's border and the trail. Which button was pressed shows
+    /// in the word instead ("Right Click").
     private enum Step {
-        case click, drag, drop
+        case click, drag, drop, gesture
         var color: NSColor {
             switch self {
             case .click: return .systemYellow
             case .drag: return .systemBlue
             case .drop: return .systemGreen
+            case .gesture: return .systemPurple
             }
         }
     }
     private static let ringStrokes: [(Ink, CGFloat)] = [(.black, 8), (.white, 5), (.step, 2.5)]
-    private static let trailStrokes: [(Ink, CGFloat)] = [(.black, 10), (.white, 7), (.step, 3.5)]
+    private static let historyStrokes: [(Ink, CGFloat)] = [(.black, 6), (.white, 4), (.step, 2)]
     private static let rippleStrokes: [(Ink, CGFloat)] = [(.black, 5), (.white, 3), (.step, 1.5)]
+    /// Filled shapes (comet, start dot, arrowhead): black edge, white edge, colour inside;
+    /// the width is how far each edge reaches past the shape.
+    private static let shapeStrokes: [(Ink, CGFloat)] = [(.black, 3.5), (.white, 2), (.step, 0)]
 
-    private let pressGroup = CALayer()
-    private var pressFill = CAShapeLayer()
-    private var pressRings: [CAShapeLayer] = []
-    private let trailGroup = CALayer()
-    /// The drag line at half opacity (the user's decision, 2026-12-15), so what it passes
-    /// over stays readable. Set on the group, so its black, white and colour strokes fade
-    /// as one line instead of showing through each other.
-    private static let trailOpacity: Float = 0.5
-    private var trailStrokes: [CAShapeLayer] = []
-    private var trail = CGMutablePath()
-    private var isDown = false
-    private var didDrag = false
     private let radius: CGFloat = 18
     private var scale: CGFloat = 2
 
-    /// "Click" / "Drag" / "Drop" next to the cursor: white outline, black pill with a
-    /// step-coloured border, white bold text.
-    private let labelGroup = CALayer()
-    private let labelOutline = CALayer()
-    private let labelPill = CALayer()
-    private let labelText = CATextLayer()
-    private let labelFont = NSFont.systemFont(ofSize: 15, weight: .bold)
+    // Press
+    private let pressGroup = CALayer()
+    private let pressFill = CAShapeLayer()
+    private var pressRings: [CAShapeLayer] = []
+    private var isDown = false
+    private var didDrag = false
+    /// The force-click stage reached during this press (`PointerInput.pressure`).
+    private var pressStage = 0
+    /// The scale the circle rests at while the button is down.
+    private static let heldScale: CGFloat = 0.82
+
+    // Drag
+    private let trailGroup = CALayer()
+    /// The whole path, fainter, under the comet: half opacity (the user's decision,
+    /// 2026-12-15), set on the group so its strokes fade as one line.
+    private let historyGroup = CALayer()
+    private var historyLines: [CAShapeLayer] = []
+    private var history = CGMutablePath()
+    /// The drag's positions, at least `pointSpacing` apart.
+    private var dragPoints: [CGPoint] = []
+    private static let pointSpacing: CGFloat = 3
+    /// How many of the latest positions the comet's tail spans.
+    private static let cometPoints = 36
+    private static let cometHeadWidth: CGFloat = 13
+    private static let cometTailWidth: CGFloat = 1
+    private var cometShapes: [CAShapeLayer] = []
+    private var startDot: [CAShapeLayer] = []
+    private var arrowShapes: [CAShapeLayer] = []
+
+    // Gestures that press nothing
+    private let gestureGroup = CALayer()
+    private let gestureFill = CAShapeLayer()
+    private var gestureRings: [CAShapeLayer] = []
+    private let gestureSymbol = CALayer()
+    private var gestureSymbolName: String?
+    /// Rotation shown by the badge's arrow, summed over the current rotate gesture.
+    private var gestureAngle: CGFloat = 0
+    private var lastGesture: (kind: String, at: CFTimeInterval)?
+
+    private let label = PillLabel()
+    private let gestureLabel = PillLabel()
 
     /// The row of keys at the bottom centre.
     private let keyRow = CALayer()
@@ -327,31 +489,39 @@ private final class IndicatorView: NSView {
         wantsLayer = true
         layer = CALayer()
 
-        trailStrokes = Self.trailStrokes.map { Self.strokeLayer(width: $0.1) }
-        trailStrokes.forEach { trailGroup.addSublayer($0) }
+        historyLines = Self.historyStrokes.map { Self.strokeLayer(width: $0.1) }
+        historyLines.forEach { historyGroup.addSublayer($0) }
+        historyGroup.opacity = 0.5
+        trailGroup.addSublayer(historyGroup)
+        cometShapes = Self.filledShapes(in: trailGroup)
+        startDot = Self.filledShapes(in: trailGroup)
+        arrowShapes = Self.filledShapes(in: trailGroup)
+
         pressFill.path = circlePath
         pressFill.strokeColor = nil
         pressGroup.addSublayer(pressFill)
         pressRings = Self.ringStrokes.map { Self.strokeLayer(width: $0.1) }
         pressRings.forEach { $0.path = circlePath; pressGroup.addSublayer($0) }
 
-        labelOutline.backgroundColor = NSColor.white.cgColor
-        labelOutline.cornerRadius = 10
-        labelPill.backgroundColor = NSColor.black.withAlphaComponent(0.85).cgColor
-        labelPill.cornerRadius = 8
-        labelPill.borderWidth = 2
-        labelText.font = labelFont
-        labelText.fontSize = labelFont.pointSize
-        labelText.foregroundColor = NSColor.white.cgColor
-        labelText.alignmentMode = .center
-        labelPill.addSublayer(labelText)
-        labelGroup.addSublayer(labelOutline)
-        labelGroup.addSublayer(labelPill)
-        labelGroup.anchorPoint = .zero
+        gestureFill.path = circlePath
+        gestureFill.strokeColor = nil
+        gestureFill.fillColor = Step.gesture.color.withAlphaComponent(0.45).cgColor
+        gestureGroup.addSublayer(gestureFill)
+        gestureRings = Self.ringStrokes.map { Self.strokeLayer(width: $0.1) }
+        for (ring, stroke) in zip(gestureRings, Self.ringStrokes) {
+            ring.path = circlePath
+            ring.strokeColor = Self.cgColor(stroke.0, step: Step.gesture.color)
+            gestureGroup.addSublayer(ring)
+        }
+        let symbolSize = radius * 1.15
+        gestureSymbol.bounds = CGRect(x: 0, y: 0, width: symbolSize, height: symbolSize)
+        gestureSymbol.position = .zero
+        gestureSymbol.contentsGravity = .resizeAspect
+        gestureGroup.addSublayer(gestureSymbol)
 
         keyRow.opacity = 0
         keyRow.anchorPoint = .zero
-        for group in [trailGroup, pressGroup, labelGroup, keyRow] {
+        for group in [trailGroup, pressGroup, gestureGroup, label.group, gestureLabel.group, keyRow] {
             group.opacity = 0
             group.shadowColor = NSColor.black.cgColor
             group.shadowOpacity = 0.45
@@ -372,6 +542,27 @@ private final class IndicatorView: NSView {
         return shape
     }
 
+    /// The layers of one filled shape in `shapeStrokes`, added to `parent`.
+    private static func filledShapes(in parent: CALayer) -> [CAShapeLayer] {
+        shapeStrokes.map { stroke in
+            let shape = strokeLayer(width: stroke.1 * 2)
+            if stroke.1 == 0 { shape.strokeColor = nil }
+            parent.addSublayer(shape)
+            return shape
+        }
+    }
+
+    /// Gives a filled shape its path and colour: the edges in black and white, the inside
+    /// in `color`.
+    private static func setFilled(_ shapes: [CAShapeLayer], path: CGPath?, color: NSColor) {
+        for (shape, stroke) in zip(shapes, shapeStrokes) {
+            shape.path = path
+            let ink = cgColor(stroke.0, step: color)
+            shape.fillColor = ink
+            if stroke.1 > 0 { shape.strokeColor = ink }
+        }
+    }
+
     private static func cgColor(_ ink: Ink, step: NSColor) -> CGColor {
         switch ink {
         case .black: return NSColor.black.cgColor
@@ -383,11 +574,58 @@ private final class IndicatorView: NSView {
     /// Shape and text layers rasterize at their contentsScale: match the display so lines stay sharp.
     func setScale(_ scale: CGFloat) {
         self.scale = scale
-        var all: [CALayer] = [trailGroup, pressGroup, pressFill, labelGroup, labelOutline, labelPill, labelText, keyRow]
+        var all: [CALayer] = [trailGroup, historyGroup, pressGroup, pressFill, gestureGroup, gestureFill, gestureSymbol, keyRow]
         if let layer { all.append(layer) }
-        all.append(contentsOf: pressRings as [CALayer])
-        all.append(contentsOf: trailStrokes as [CALayer])
+        all += pressRings as [CALayer]
+        all += gestureRings as [CALayer]
+        all += historyLines as [CALayer]
+        all += (cometShapes + startDot + arrowShapes) as [CALayer]
+        all += label.layers + gestureLabel.layers
         all.forEach { $0.contentsScale = scale }
+    }
+
+    // MARK: Animation helpers
+
+    /// A springy move of `keyPath` from `from` to `to`; the model value is set to `to`.
+    static func spring(_ target: CALayer, keyPath: String, from: CGFloat, to: CGFloat, damping: CGFloat = 11) {
+        let spring = CASpringAnimation(keyPath: keyPath)
+        spring.fromValue = from
+        spring.toValue = to
+        spring.mass = 1
+        spring.stiffness = 320
+        spring.damping = damping
+        spring.initialVelocity = 0
+        spring.duration = spring.settlingDuration
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        target.setValue(to, forKeyPath: keyPath)
+        CATransaction.commit()
+        target.add(spring, forKey: keyPath)
+    }
+
+    static func fadeOut(_ target: CALayer, duration: CFTimeInterval) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        // From where it is, so a half-faded layer does not flash to full first.
+        fade.fromValue = target.presentation()?.opacity ?? target.opacity
+        fade.toValue = 0
+        fade.duration = duration
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        target.opacity = 0
+        CATransaction.commit()
+        target.add(fade, forKey: "fade")
+    }
+
+    static func holdThenFade(_ target: CALayer, hold: CFTimeInterval, fade: CFTimeInterval) {
+        let visible = CAKeyframeAnimation(keyPath: "opacity")
+        visible.values = [1, 1, 0]
+        visible.keyTimes = [0, NSNumber(value: hold / (hold + fade)), 1]
+        visible.duration = hold + fade
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        target.opacity = 0
+        CATransaction.commit()
+        target.add(visible, forKey: "fade")
     }
 
     // MARK: Keys
@@ -566,25 +804,30 @@ private final class IndicatorView: NSView {
 
     // MARK: Mouse
 
-    func handle(type: NSEvent.EventType, clickCount: Int, at point: NSPoint) {
-        switch type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            press(at: point, title: Self.title(for: type, clickCount: clickCount))
-        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+    func handle(_ input: PointerInput, at point: CGPoint) {
+        switch input {
+        case .down(let buttonNumber, let clickCount):
+            press(at: point, title: PointerLabels.press(buttonNumber: buttonNumber, clickCount: clickCount), clicks: clickCount)
+        case .dragged:
             drag(to: point)
-        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+        case .up:
             release(at: point)
-        default:
-            break
-        }
-    }
-
-    private static func title(for type: NSEvent.EventType, clickCount: Int) -> String {
-        let base = type == .rightMouseDown ? "Right Click" : "Click"
-        switch clickCount {
-        case 2: return "Double " + base
-        case 3...: return "Triple " + base
-        default: return base
+        case .scroll(let dx, let dy):
+            scroll(deltaX: dx, deltaY: dy, at: point)
+        case .magnify(let amount):
+            gesture(PointerLabels.zoom(magnification: amount),
+                    symbol: amount >= 0 ? "plus.magnifyingglass" : "minus.magnifyingglass", at: point)
+            pulse(amount >= 0 ? 1.18 : 0.84)
+        case .rotate(let degrees):
+            rotate(degrees: degrees, at: point)
+        case .smartMagnify:
+            gesture(PointerLabels.smartZoom, symbol: "plus.magnifyingglass", at: point)
+            pulse(1.25)
+        case .swipe:
+            gesture(PointerLabels.swipe, symbol: "arrow.left.arrow.right", at: point)
+            pulse(1.18)
+        case .pressure(let stage):
+            forceClick(stage: stage, at: point)
         }
     }
 
@@ -595,99 +838,216 @@ private final class IndicatorView: NSView {
         for (ring, stroke) in zip(pressRings, Self.ringStrokes) {
             ring.strokeColor = Self.cgColor(stroke.0, step: color)
         }
-        labelPill.borderColor = color.cgColor
     }
 
-    private func press(at point: NSPoint, title: String) {
+    private func press(at point: CGPoint, title: String, clicks: Int) {
         isDown = true
         didDrag = false
+        pressStage = 0
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for group in [pressGroup, trailGroup, labelGroup] { group.removeAllAnimations() }
-
+        for group in [pressGroup, trailGroup] { group.removeAllAnimations() }
         paint(.click)
         pressGroup.position = point
         pressGroup.opacity = 1
 
-        for (line, stroke) in zip(trailStrokes, Self.trailStrokes) {
+        // A new trail: nothing drawn until the pointer moves.
+        dragPoints = [point]
+        history = CGMutablePath()
+        history.move(to: point)
+        historyLines.forEach { $0.path = nil }
+        for (line, stroke) in zip(historyLines, Self.historyStrokes) {
             line.strokeColor = Self.cgColor(stroke.0, step: Step.drag.color)
         }
-        trail = CGMutablePath()
-        trail.move(to: point)
-        trailStrokes.forEach { $0.path = trail }
-        trailGroup.opacity = Self.trailOpacity
-
-        setLabel(title, near: point)
-        labelGroup.opacity = 1
+        Self.setFilled(cometShapes, path: nil, color: Step.drag.color)
+        Self.setFilled(startDot, path: nil, color: Step.drag.color)
+        Self.setFilled(arrowShapes, path: nil, color: Step.drop.color)
+        trailGroup.opacity = 1
         CATransaction.commit()
-        ripple(at: point, color: Step.click.color)
+
+        // Springs in from a little larger and rests smaller while the button is down.
+        Self.spring(pressGroup, keyPath: "transform.scale", from: 1.3, to: Self.heldScale)
+        label.show(title, color: Step.click.color, near: point, offset: radius + 8, in: bounds, follow: false)
+        // One ripple per click of a double or triple click, so the count can be seen.
+        for i in 0..<min(max(clicks, 1), 3) {
+            ripple(at: point, color: Step.click.color, delay: 0.09 * CFTimeInterval(i))
+        }
     }
 
-    private func drag(to point: NSPoint) {
+    private func drag(to point: CGPoint) {
         guard isDown else { return }
+        let firstMove = !didDrag
+        didDrag = true
+        addDragPoint(point)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        trail.addLine(to: point)
-        trailStrokes.forEach { $0.path = trail }
         pressGroup.position = point
-        // A drag is a dragged event while the button is down: no distance threshold.
-        if !didDrag { paint(.drag) }
-        didDrag = true
-        setLabel("Drag", near: point)
+        if firstMove {
+            paint(.drag)
+            let start = dragPoints[0]
+            let dot = CGPath(ellipseIn: CGRect(x: start.x - 5, y: start.y - 5, width: 10, height: 10), transform: nil)
+            Self.setFilled(startDot, path: dot, color: Step.drag.color)
+        }
+        drawTrail(to: point, color: Step.drag.color)
         CATransaction.commit()
+        label.show("Drag", color: Step.drag.color, near: point, offset: radius + 8, in: bounds, follow: true)
     }
 
-    private func release(at point: NSPoint) {
+    private func release(at point: CGPoint) {
         guard isDown else { return }
         isDown = false
         if didDrag {
+            addDragPoint(point)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             paint(.drop)
-            setLabel("Drop", near: point)
+            drawTrail(to: point, color: Step.drop.color)
+            Self.setFilled(arrowShapes, path: arrowhead(at: point), color: Step.drop.color)
             CATransaction.commit()
+            ripple(at: point, color: Step.drop.color, delay: 0, to: 3)
+            label.show("Drop", color: Step.drop.color, near: point, offset: radius + 8, in: bounds, follow: false)
         }
-        // Fade out as the visual end of the gesture; the word fades more slowly so
-        // "Click" and "Drop" can be read in the video.
-        fadeOut(pressGroup, duration: 0.35)
-        fadeOut(trailGroup, duration: 0.35)
-        fadeOut(labelGroup, duration: 0.8)
+        // Bounces back past its size as it fades: the visual end of the gesture. The word
+        // fades more slowly so "Click" and "Drop" can be read in the video, and the trail
+        // after a drop stays long enough to see where things went.
+        Self.spring(pressGroup, keyPath: "transform.scale", from: Self.heldScale, to: 1, damping: 8)
+        Self.fadeOut(pressGroup, duration: 0.4)
+        Self.fadeOut(trailGroup, duration: didDrag ? 0.9 : 0.35)
+        label.fadeOut(duration: 0.8)
     }
 
-    private func fadeOut(_ target: CALayer, duration: CFTimeInterval) {
-        let fade = CABasicAnimation(keyPath: "opacity")
-        // From where it is, so the half-opacity drag line does not flash to full first.
-        fade.fromValue = target.presentation()?.opacity ?? target.opacity
-        fade.toValue = 0
-        fade.duration = duration
-        target.opacity = 0
-        target.add(fade, forKey: "fade")
+    /// Adds a position to the drag, if it is far enough from the last one, and extends
+    /// the smooth path of the whole drag: a quadratic curve through the midpoints, so it
+    /// grows by one piece per position instead of being rebuilt.
+    private func addDragPoint(_ point: CGPoint) {
+        guard let last = dragPoints.last, TrailGeometry.distance(point, last) >= Self.pointSpacing else { return }
+        dragPoints.append(point)
+        let mid = CGPoint(x: (last.x + point.x) / 2, y: (last.y + point.y) / 2)
+        if dragPoints.count == 2 {
+            history.addLine(to: mid)
+        } else {
+            history.addQuadCurve(to: mid, control: last)
+        }
     }
 
-    /// Puts the word above and to the right of the cursor, flipped inward at the
-    /// screen's right and top edges.
-    private func setLabel(_ title: String, near point: NSPoint) {
-        let text = NSAttributedString(string: title, attributes: [.font: labelFont])
-        let textSize = NSSize(width: ceil(text.size().width), height: ceil(text.size().height))
-        let padding = NSSize(width: 10, height: 5)
-        let outline: CGFloat = 2
-        let pill = NSSize(width: textSize.width + padding.width * 2, height: textSize.height + padding.height * 2)
-        let size = NSSize(width: pill.width + outline * 2, height: pill.height + outline * 2)
-        let offset: CGFloat = radius + 8
-        var origin = NSPoint(x: point.x + offset, y: point.y + offset)
-        if origin.x + size.width > bounds.width { origin.x = point.x - offset - size.width }
-        if origin.y + size.height > bounds.height { origin.y = point.y - offset - size.height }
+    /// The faint line of the whole drag up to the cursor, and the comet over its latest
+    /// stretch. Inside a transaction.
+    private func drawTrail(to point: CGPoint, color: NSColor) {
+        let shown = history.mutableCopy() ?? CGMutablePath()
+        shown.addLine(to: point)
+        historyLines.forEach { $0.path = shown }
 
-        labelText.string = title
-        labelGroup.bounds = CGRect(origin: .zero, size: size)
-        labelGroup.position = origin
-        labelOutline.frame = labelGroup.bounds
-        labelPill.frame = CGRect(x: outline, y: outline, width: pill.width, height: pill.height)
-        labelText.frame = CGRect(x: padding.width, y: padding.height, width: textSize.width, height: textSize.height)
+        var recent = Array(dragPoints.suffix(Self.cometPoints))
+        if let last = recent.last, last != point { recent.append(point) }
+        let curve = TrailGeometry.smoothed(recent, samples: 3)
+        let outline = TrailGeometry.taperedOutline(curve, tailWidth: Self.cometTailWidth, headWidth: Self.cometHeadWidth)
+        var comet: CGMutablePath?
+        if let first = outline.first {
+            let path = CGMutablePath()
+            path.move(to: first)
+            outline.dropFirst().forEach { path.addLine(to: $0) }
+            path.closeSubpath()
+            comet = path
+        }
+        Self.setFilled(cometShapes, path: comet, color: color)
     }
 
-    /// A ring that expands from the press point, in the same stacked strokes.
-    private func ripple(at point: NSPoint, color: NSColor) {
+    /// A small arrowhead at the end of the drag, pointing the way it last moved.
+    private func arrowhead(at point: CGPoint) -> CGPath? {
+        guard let d = TrailGeometry.endDirection(dragPoints + [point], lookBack: 14) else { return nil }
+        let normal = CGPoint(x: -d.y, y: d.x)
+        let length: CGFloat = 16, half: CGFloat = 9
+        // The tip sits just past the circle, so the circle does not hide it.
+        let tip = CGPoint(x: point.x + d.x * (radius + length), y: point.y + d.y * (radius + length))
+        let base = CGPoint(x: point.x + d.x * radius, y: point.y + d.y * radius)
+        let path = CGMutablePath()
+        path.move(to: tip)
+        path.addLine(to: CGPoint(x: base.x + normal.x * half, y: base.y + normal.y * half))
+        path.addLine(to: CGPoint(x: base.x - normal.x * half, y: base.y - normal.y * half))
+        path.closeSubpath()
+        return path
+    }
+
+    /// A force click (pressure stage 2) during a press: the word says so and it ripples.
+    private func forceClick(stage: Int, at point: CGPoint) {
+        defer { pressStage = stage }
+        guard isDown, !didDrag, stage >= 2, pressStage < 2 else { return }
+        label.show(PointerLabels.forceClick, color: Step.click.color, near: point, offset: radius + 8, in: bounds, follow: false)
+        ripple(at: point, color: Step.click.color, delay: 0)
+        ripple(at: point, color: Step.click.color, delay: 0.08)
+    }
+
+    // MARK: Gestures that press nothing
+
+    private func scroll(deltaX: Double, deltaY: Double, at point: CGPoint) {
+        guard let direction = ScrollDirection(deltaX: deltaX, deltaY: deltaY) else { return }
+        gesture(direction.label, symbol: direction.symbolName, at: point)
+        // A short push of the arrow the way the content moves, once at a time.
+        guard gestureSymbol.animation(forKey: "nudge") == nil else { return }
+        let nudge = CABasicAnimation(keyPath: "transform.translation")
+        nudge.fromValue = NSValue(size: .zero)
+        nudge.toValue = NSValue(size: NSSize(width: direction.unit.x * 5, height: direction.unit.y * 5))
+        nudge.duration = 0.12
+        nudge.autoreverses = true
+        gestureSymbol.add(nudge, forKey: "nudge")
+    }
+
+    private func rotate(degrees: Double, at point: CGPoint) {
+        gesture(PointerLabels.rotate(degrees: degrees), symbol: "arrow.counterclockwise", at: point)
+        gestureAngle += CGFloat(degrees) * .pi / 180
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gestureSymbol.transform = CATransform3DMakeRotation(gestureAngle, 0, 0, 1)
+        CATransaction.commit()
+    }
+
+    /// The badge under the cursor and its word, kept while the gesture goes on and faded
+    /// a moment after its last event.
+    private func gesture(_ title: String, symbol: String, at point: CGPoint) {
+        let now = CACurrentMediaTime()
+        let kind = title.split(separator: " ").first.map(String.init) ?? title
+        let continuing = lastGesture.map { $0.kind == kind && now - $0.at < 0.6 } ?? false
+        lastGesture = (kind, now)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gestureGroup.removeAnimation(forKey: "fade")
+        gestureGroup.position = point
+        gestureGroup.opacity = 1
+        if !continuing {
+            gestureAngle = 0
+            gestureSymbol.transform = CATransform3DIdentity
+        }
+        if symbol != gestureSymbolName {
+            gestureSymbolName = symbol
+            let config = NSImage.SymbolConfiguration(pointSize: radius, weight: .bold)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+            gestureSymbol.contents = (NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                ?? NSImage(systemSymbolName: "hand.draw", accessibilityDescription: nil))?
+                .withSymbolConfiguration(config)
+        }
+        CATransaction.commit()
+        if !continuing {
+            Self.spring(gestureGroup, keyPath: "transform.scale", from: 0.6, to: 1)
+        }
+        Self.holdThenFade(gestureGroup, hold: 0.5, fade: 0.35)
+        gestureLabel.show(title, color: Step.gesture.color, near: point, offset: radius + 8, in: bounds, follow: continuing)
+        gestureLabel.holdThenFade(hold: 0.6, fade: 0.4)
+    }
+
+    /// The badge swells (zoom in) or shrinks (zoom out) for a moment, once at a time.
+    private func pulse(_ factor: CGFloat) {
+        guard gestureFill.animation(forKey: "pulse") == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "transform.scale")
+        pulse.fromValue = 1
+        pulse.toValue = factor
+        pulse.duration = 0.14
+        pulse.autoreverses = true
+        for layer in [gestureFill] + gestureRings { layer.add(pulse, forKey: "pulse") }
+    }
+
+    /// A ring that expands from `point`, in the same stacked strokes, after `delay`.
+    private func ripple(at point: CGPoint, color: NSColor, delay: CFTimeInterval, to size: CGFloat = 2.4) {
         let ring = CALayer()
         ring.position = point
         ring.opacity = 0
@@ -702,13 +1062,16 @@ private final class IndicatorView: NSView {
         layer?.addSublayer(ring)
         let grow = CABasicAnimation(keyPath: "transform.scale")
         grow.fromValue = 1
-        grow.toValue = 2.4
+        grow.toValue = size
+        grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.9
+        fade.fromValue = 0.95
         fade.toValue = 0
         let group = CAAnimationGroup()
         group.animations = [grow, fade]
-        group.duration = 0.45
+        group.duration = 0.5
+        // Until it starts the ring stays at its model opacity, 0: unseen.
+        group.beginTime = CACurrentMediaTime() + delay
         CATransaction.begin()
         CATransaction.setCompletionBlock { ring.removeFromSuperlayer() }
         ring.add(group, forKey: "ripple")

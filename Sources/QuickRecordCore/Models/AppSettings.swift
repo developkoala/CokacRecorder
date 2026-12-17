@@ -98,6 +98,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// The size of the recording so far next to the menu bar icon (the user's decision,
     /// 2026-12-17). Off by default for the same reason as the elapsed time.
     public var showsRecordedSize: Bool = false
+    /// The other global shortcuts (`ShortcutAction`), each changeable and on by default.
+    public var openFolderHotkey: KeyCombo = .openFolder
+    public var openFolderHotkeyEnabled: Bool = true
+    public var copyLastHotkey: KeyCombo = .copyLast
+    public var copyLastHotkeyEnabled: Bool = true
     /// Automatic cleanup (at launch, before and after each recording). When off nothing
     /// is deleted automatically and the storage limit does not block recording.
     /// Folder for finished recordings, chosen by the user; nil for the default
@@ -119,6 +124,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         // A new key, so a stored `true` from builds where it was the default is not carried over.
         case showsElapsedTime = "showsElapsedTimeInMenuBar"
         case showsRecordedSize = "showsRecordedSizeInMenuBar"
+        case openFolderHotkey, openFolderHotkeyEnabled, copyLastHotkey, copyLastHotkeyEnabled
         // A new key, so the `false` stored while the default was off is not carried over.
         case showsKeystrokes = "showsKeystrokesV2"
         // A new key, so the `hevc` stored while it was the default is not carried over.
@@ -149,6 +155,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         showsNotification = (try? c.decodeIfPresent(Bool.self, forKey: .showsNotification)) ?? d.showsNotification
         showsElapsedTime = (try? c.decodeIfPresent(Bool.self, forKey: .showsElapsedTime)) ?? d.showsElapsedTime
         showsRecordedSize = (try? c.decodeIfPresent(Bool.self, forKey: .showsRecordedSize)) ?? d.showsRecordedSize
+        openFolderHotkey = (try? c.decodeIfPresent(KeyCombo.self, forKey: .openFolderHotkey)) ?? d.openFolderHotkey
+        openFolderHotkeyEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .openFolderHotkeyEnabled)) ?? d.openFolderHotkeyEnabled
+        copyLastHotkey = (try? c.decodeIfPresent(KeyCombo.self, forKey: .copyLastHotkey)) ?? d.copyLastHotkey
+        copyLastHotkeyEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .copyLastHotkeyEnabled)) ?? d.copyLastHotkeyEnabled
         autoCleanup = (try? c.decodeIfPresent(Bool.self, forKey: .autoCleanup)) ?? d.autoCleanup
         retentionDays = (try? c.decodeIfPresent(Int.self, forKey: .retentionDays)) ?? d.retentionDays
         maxStorageBytes = (try? c.decodeIfPresent(Int64.self, forKey: .maxStorageBytes)) ?? d.maxStorageBytes
@@ -164,7 +174,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         if !AppSettings.supportedFrameRates.contains(s.framesPerSecond) { s.framesPerSecond = 30 }
         s.retentionDays = min(max(s.retentionDays, 1), 365)
         s.maxStorageBytes = min(max(s.maxStorageBytes, AppSettings.gigabyte), 500 * AppSettings.gigabyte)
-        if s.hotkey.validate() != nil { s.hotkey = .defaultToggle }
+        s.sanitizeShortcuts()
         s.keystrokePosition = s.keystrokePosition.clamped()
         let freeChoices = AppSettings.minimumFreeBytesChoices
         // One of the choices, so the picker shows it: the largest not above the value.
