@@ -144,3 +144,15 @@ final class ClipboardService: ClipboardWriting {
         return ClipboardSnapshot(changeCount: pasteboard.changeCount, fileURLs: urls)
     }
 }
+
+extension RecordingStore {
+    /// Opens the recordings folder in Finder with the newest recording selected
+    /// (`newestExistingURL`), or just the folder when it holds no recording.
+    func revealNewestInFinder() {
+        if let newest = newestExistingURL {
+            NSWorkspace.shared.activateFileViewerSelecting([newest])
+        } else {
+            NSWorkspace.shared.open(recordingsDirectory)
+        }
+    }
+}

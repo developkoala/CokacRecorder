@@ -40,6 +40,9 @@ final class SettingsModel: ObservableObject {
     let permission: PermissionService
     let feedback: FeedbackService
     var onHotkeyRegistered: (() -> Void)?
+    /// A new shortcut is being captured (true) or no longer (false): the app's other global
+    /// hotkeys (⌃⌥⌘F) step aside meanwhile, so the window sees them and can say they're taken.
+    var onHotkeyCaptureChanged: ((Bool) -> Void)?
 
     private var keyMonitor: Any?
 
@@ -208,6 +211,7 @@ final class SettingsModel: ObservableObject {
         hotkeyError = nil
         isCapturingHotkey = true
         hotkeys.suspend()
+        onHotkeyCaptureChanged?(true)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             // Pass only Sendable values into the main-actor closure, not the NSEvent.
@@ -263,6 +267,7 @@ final class SettingsModel: ObservableObject {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         isCapturingHotkey = false
+        onHotkeyCaptureChanged?(false)
     }
 }
 

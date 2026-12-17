@@ -10,6 +10,17 @@ private let log = Logger(subsystem: "com.cokac.CokacRecorder", category: "Record
 @MainActor
 final class ScreenRecordingService: ScreenRecording {
 
+    /// CokacRecorder's own windows (settings, onboarding, alerts, About), left out one by
+    /// one rather than the whole app, so the click and key overlay (MouseIndicatorOverlay)
+    /// is recorded.
+    static func ownWindows(in content: SCShareableContent) -> [SCWindow] {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let overlays = MouseIndicatorOverlay.overlayWindowNumbers
+        return content.windows.filter {
+            $0.owningApplication?.processID == ownPID && !overlays.contains(Int($0.windowID))
+        }
+    }
+
     func startRecording(
         _ request: RecordingRequest,
         onInterruption: @escaping @MainActor (StopReason) -> Void
@@ -27,14 +38,7 @@ final class ScreenRecordingService: ScreenRecording {
         guard let display = content.displays.first(where: { $0.displayID == request.displayID }) else {
             throw RecordingError.displayUnavailable
         }
-        // Exclude CokacRecorder's own windows (settings, onboarding) one by one rather than
-        // the whole app, so the click and drag overlay (MouseIndicatorOverlay) is recorded.
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let overlays = MouseIndicatorOverlay.overlayWindowNumbers
-        let ownWindows = content.windows.filter {
-            $0.owningApplication?.processID == ownPID && !overlays.contains(Int($0.windowID))
-        }
-        let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
+        let filter = SCContentFilter(display: display, excludingWindows: Self.ownWindows(in: content))
 
         let configuration = SCStreamConfiguration()
         configuration.width = request.outputSize.width
@@ -104,7 +108,7 @@ final class ScreenRecordingService: ScreenRecording {
             log.error("Adding outputs failed: \(String(describing: error), privacy: .public)")
             throw RecordingError.startFailed(error.localizedDescription)
         }
-        session.attach(stream: stream)
+        session.attach(stream: stream, output: recordingOutput, display: display)
 
         do {
             try await stream.startCapture()
@@ -153,6 +157,8 @@ final class RecordingSession: NSObject, ActiveRecording, SCStreamDelegate, SCRec
 
     private let onInterruption: @MainActor (StopReason) -> Void
     private var stream: SCStream?
+    private var recordingOutput: SCRecordingOutput?
+    private var display: SCDisplay?
     private var didStart = false
     private var finishResult: Result<Void, Error>?
     private var stopRequested = false
@@ -164,11 +170,34 @@ final class RecordingSession: NSObject, ActiveRecording, SCStreamDelegate, SCRec
         self.onInterruption = onInterruption
     }
 
-    func attach(stream: SCStream) {
+    func attach(stream: SCStream, output: SCRecordingOutput, display: SCDisplay) {
         self.stream = stream
+        self.recordingOutput = output
+        self.display = display
+    }
+
+    /// The excluded windows were listed when recording started; a window of ours opened
+    /// since (settings, an alert, About) would be recorded. Lists them again and updates
+    /// the running stream's filter.
+    func refreshExcludedWindows() {
+        guard let stream, let display, !stopRequested else { return }
+        Task { @MainActor in
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard self.stream === stream, !self.stopRequested else { return }
+                let filter = SCContentFilter(display: display, excludingWindows: ScreenRecordingService.ownWindows(in: content))
+                try await stream.updateContentFilter(filter)
+            } catch {
+                log.error("Updating the excluded windows failed: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     // MARK: ActiveRecording
+
+    var recordedBytes: Int64? {
+        recordingOutput.map { Int64($0.recordedFileSize) }
+    }
 
     /// Step 7–8: stop the stream, then wait for the recording output's finish callback.
     /// The return of `stopCapture()` alone does not mean the file is complete.

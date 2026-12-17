@@ -48,11 +48,12 @@ private struct GeneralSettings: View {
                     }
                 ))
                 Toggle(L(ko: "메뉴바에 녹화 경과 시간 표시", en: "Show elapsed time in the menu bar", ja: "メニューバーに経過時間を表示", zh: "在菜单栏显示已录制时间"), isOn: model.binding(\.showsElapsedTime))
-                Text(L(ko: "켜면 녹화 중 아이콘이 넓어집니다. 메뉴바가 가득 차 있으면 macOS가 넓어진 아이콘을 숨길 수 있습니다. 경과 시간은 메뉴를 열면 항상 볼 수 있습니다.", en: "When on, the icon gets wider while recording. On a full menu bar, macOS may hide the wider icon. The elapsed time is always shown when you open the menu.", ja: "オンにすると録画中のアイコンが横に広がります。メニューバーがいっぱいの場合、macOSが広がったアイコンを隠すことがあります。経過時間はメニューを開けばいつでも確認できます。", zh: "开启后，录制时图标会变宽。菜单栏已满时，macOS 可能会隐藏变宽的图标。打开菜单即可随时查看已录制时间。"))
+                Toggle(L(ko: "메뉴바에 녹화 중인 영상 크기 표시", en: "Show the recording's size in the menu bar", ja: "メニューバーに録画中のファイルサイズを表示", zh: "在菜单栏显示录制中的文件大小"), isOn: model.binding(\.showsRecordedSize))
+                Text(L(ko: "켜면 녹화 중 아이콘이 넓어집니다. 메뉴바가 가득 차 있으면 macOS가 넓어진 아이콘을 숨길 수 있습니다. 경과 시간과 크기는 메뉴를 열면 항상 볼 수 있습니다.", en: "When on, the icon gets wider while recording. On a full menu bar, macOS may hide the wider icon. The elapsed time and size are always shown when you open the menu.", ja: "オンにすると録画中のアイコンが横に広がります。メニューバーがいっぱいの場合、macOSが広がったアイコンを隠すことがあります。経過時間とサイズはメニューを開けばいつでも確認できます。", zh: "开启后，录制时图标会变宽。菜单栏已满时，macOS 可能会隐藏变宽的图标。打开菜单即可随时查看已录制时间和大小。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(L(ko: "녹화 중에는 메뉴바 아이콘이 항상 빨간색으로 표시되며 숨길 수 없습니다.", en: "While recording, the menu bar icon is always red and can't be hidden.", ja: "録画中、メニューバーのアイコンは常に赤く表示され、非表示にはできません。", zh: "录制时，菜单栏图标始终显示为红色，且无法隐藏。"))
+                Text(L(ko: "녹화 중에는 메뉴바 아이콘이 빨간색으로 표시됩니다.", en: "While recording, the menu bar icon turns red.", ja: "録画中はメニューバーのアイコンが赤く表示されます。", zh: "录制时，菜单栏图标显示为红色。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -135,7 +136,7 @@ private struct HotkeySettings: View {
                     .disabled(model.settings.hotkey == .defaultToggle || model.isCapturingHotkey)
             }
             Section {
-                Text(L(ko: "같은 단축키로 녹화를 시작하고 종료합니다. 다른 앱을 사용하는 중에도 동작하며, 손쉬운 사용이나 입력 모니터링 권한은 필요하지 않습니다. ⌘ 또는 ⌃를 포함해야 합니다(F1–F20은 단독 사용 가능). 변경 중 Esc를 누르면 취소됩니다.", en: "The same shortcut starts and stops recording, even while you use other apps, without Accessibility or Input Monitoring permission. It must include ⌘ or ⌃ (F1–F20 work alone). Press Esc while changing to cancel.", ja: "同じショートカットで録画を開始・停止します。他のアプリを使用中でも動作し、アクセシビリティや入力監視の許可は不要です。⌘または⌃を含める必要があります（F1〜F20は単独可）。変更中にEscを押すとキャンセルされます。", zh: "同一快捷键用于开始和停止录制。使用其他应用时也有效，且无需辅助功能或输入监控权限。必须包含 ⌘ 或 ⌃（F1–F20 可单独使用）。更改时按 Esc 取消。"))
+                Text(L(ko: "같은 단축키로 녹화를 시작하고 종료합니다. 다른 앱을 사용하는 중에도 동작하며, 손쉬운 사용이나 입력 모니터링 권한은 필요하지 않습니다. ⌘ 또는 ⌃를 포함해야 합니다(F1–F20은 단독 사용 가능). 변경 중 Esc를 누르면 취소됩니다. 녹화 폴더는 어디서든 ⌃⌥⌘F로 열 수 있습니다(이 조합은 녹화 단축키로 쓸 수 없습니다).", en: "The same shortcut starts and stops recording, even while you use other apps, without Accessibility or Input Monitoring permission. It must include ⌘ or ⌃ (F1–F20 work alone). Press Esc while changing to cancel. ⌃⌥⌘F opens the recordings folder from anywhere (it can't be the recording shortcut).", ja: "同じショートカットで録画を開始・停止します。他のアプリを使用中でも動作し、アクセシビリティや入力監視の許可は不要です。⌘または⌃を含める必要があります（F1〜F20は単独可）。変更中にEscを押すとキャンセルされます。録画フォルダはどこからでも⌃⌥⌘Fで開けます（この組み合わせは録画のショートカットには使えません）。", zh: "同一快捷键用于开始和停止录制。使用其他应用时也有效，且无需辅助功能或输入监控权限。必须包含 ⌘ 或 ⌃（F1–F20 可单独使用）。更改时按 Esc 取消。在任何地方按 ⌃⌥⌘F 可打开录制文件夹（此组合不能用作录制快捷键）。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -175,7 +176,7 @@ private struct RecordingSettings: View {
                 Toggle(L(ko: "마우스 커서 표시", en: "Show the mouse pointer", ja: "マウスポインタを表示", zh: "显示鼠标指针"), isOn: model.binding(\.showsCursor))
                 Toggle(L(ko: "클릭·드래그 표시", en: "Show clicks and drags", ja: "クリックとドラッグを表示", zh: "显示点击和拖动"), isOn: model.binding(\.showsMouseClicks))
                     .disabled(!model.settings.showsCursor)
-                Text(L(ko: "녹화 중 마우스 버튼을 누른 위치에 원과 퍼지는 링이 그려지고, 드래그하는 동안에는 원이 커서를 따라가며 지나온 경로가 선으로 남습니다. 옆에 Click · Drag · Drop이 글자로 표시됩니다. 왼쪽 버튼은 노란색, 오른쪽 버튼은 파란색입니다. 커서 표시가 켜져 있을 때만 적용됩니다.", en: "While recording, a circle and an expanding ring mark where a mouse button goes down; during a drag the circle follows the pointer and the path is drawn as a line, with Click · Drag · Drop written next to it. Left button is yellow, right button blue. Applies only when the pointer is shown.", ja: "録画中、マウスボタンを押した位置に円と広がるリングが描かれ、ドラッグ中は円がポインタに付いて動き、通った経路が線で残ります。横に Click · Drag · Drop と表示されます。左ボタンは黄色、右ボタンは青です。ポインタ表示がオンのときのみ有効です。", zh: "录制时，按下鼠标按键的位置会出现一个圆圈和扩散的圆环；拖动时圆圈跟随指针，经过的路径以线条显示，旁边标注 Click · Drag · Drop。左键为黄色，右键为蓝色。仅在显示鼠标指针时生效。"))
+                Text(L(ko: "녹화 중 마우스 버튼을 누른 위치에 원과 퍼지는 링이 그려지고, 드래그하는 동안에는 원이 커서를 따라가며 지나온 경로가 선으로 남습니다. 옆에 Click · Drag · Drop이 글자로 표시됩니다. 누를 때는 노란색, 드래그 중에는 파란색, 놓은 곳은 초록색이며, 오른쪽·더블·트리플 클릭은 Right Click, Double Click처럼 글자로 구분됩니다. 커서 표시가 켜져 있을 때만 적용됩니다.", en: "While recording, a circle and an expanding ring mark where a mouse button goes down; during a drag the circle follows the pointer and the path is drawn as a line, with Click · Drag · Drop written next to it. Pressing is yellow, dragging blue and dropping green; right, double and triple clicks are named, as in Right Click or Double Click. Applies only when the pointer is shown.", ja: "録画中、マウスボタンを押した位置に円と広がるリングが描かれ、ドラッグ中は円がポインタに付いて動き、通った経路が線で残ります。横に Click · Drag · Drop と表示されます。押したときは黄色、ドラッグ中は青、離した位置は緑で、右・ダブル・トリプルクリックは Right Click、Double Click のように文字で区別されます。ポインタ表示がオンのときのみ有効です。", zh: "录制时，按下鼠标按键的位置会出现一个圆圈和扩散的圆环；拖动时圆圈跟随指针，经过的路径以线条显示，旁边标注 Click · Drag · Drop。按下时为黄色，拖动时为蓝色，松开处为绿色；右键、双击、三击会以 Right Click、Double Click 等文字区分。仅在显示鼠标指针时生效。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -187,7 +188,7 @@ private struct RecordingSettings: View {
                     set: { model.setRecordsMicrophone($0) }
                 ))
                 Text(L(ko: "시스템 소리는 Mac에서 재생되는 앱·브라우저 소리입니다. 마이크를 켜면 목소리와 주변 소리도 함께 녹음됩니다. CokacRecorder 자신의 효과음은 녹음하지 않습니다.",
-                       en: "System sound is what apps and the browser play on the Mac. With the microphone on, your voice and the room are recorded too. CokacRecorder's own sounds are never recorded.",
+                       en: "System sound is what apps and the browser play on the Mac. With the microphone on, your voice and the room are recorded too. CokacRecorder's own sounds are not recorded.",
                        ja: "システムの音はMacで再生されるアプリやブラウザの音です。マイクをオンにすると声や周囲の音も録音されます。CokacRecorder自身の効果音は録音しません。",
                        zh: "系统声音是 Mac 上应用和浏览器播放的声音。开启麦克风后，你的声音和周围的声音也会被录制。CokacRecorder 自身的音效不会被录制。"))
                     .font(.caption)
@@ -214,10 +215,6 @@ private struct RecordingSettings: View {
                 if model.settings.showsKeystrokes {
                     KeystrokeDisplaySettings(model: model)
                 }
-                Text(L(ko: "녹화 중 누른 키를 고른 위치에 표시합니다. 입력한 글자는 이어서 보이고, ⌘C 같은 단축키와 ↩ ⌫ ⎋ 같은 특수 키는 따로 표시됩니다. 입력한 내용이 영상에 그대로 남으니 공유할 때 주의하세요. 비밀번호 입력란에 친 키는 macOS가 넘겨주지 않아 표시되지 않습니다.", en: "Shows the keys you press while recording at the chosen place on the screen. Typed text runs together; shortcuts like ⌘C and keys like ↩ ⌫ ⎋ get their own caps. What you type stays in the video, so take care when sharing it. Keys typed into password fields are not passed on by macOS and never show.", ja: "録画中に押したキーを選んだ位置に表示します。入力した文字は続けて表示され、⌘Cのようなショートカットや ↩ ⌫ ⎋ のような特殊キーは個別に表示されます。入力内容はそのまま動画に残るため、共有する際はご注意ください。パスワード欄に入力したキーはmacOSが渡さないため表示されません。", zh: "录制时会在所选位置显示按下的键。输入的文字连续显示，⌘C 等快捷键和 ↩ ⌫ ⎋ 等特殊键单独显示。输入内容会保留在视频中，分享时请注意。在密码输入框中输入的按键不会由 macOS 传出，因此不会显示。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if model.settings.showsKeystrokes {
                     HStack {
                         Image(systemName: model.hasInputMonitoring ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -418,7 +415,7 @@ private struct StorageSettings: View {
                     }
                 }
                 .disabled(!model.settings.autoCleanup)
-                Text(L(ko: "기간이 지나거나 용량을 넘으면 오래된 영상부터 삭제합니다. 고정한 영상, 지금 클립보드에 있는 영상, 1시간 안에 복사한 영상은 삭제하지 않습니다.", en: "Recordings past the period or over the size limit are deleted, oldest first. Pinned recordings, the one on the clipboard and any copied within the last hour are kept.", ja: "期間を過ぎたり容量を超えたりすると、古い録画から削除します。固定した録画、現在クリップボードにある録画、1時間以内にコピーした録画は削除しません。", zh: "超过保留时间或容量上限时，从最旧的录制开始删除。已固定的录制、当前在剪贴板中的录制以及一小时内复制过的录制不会被删除。"))
+                Text(L(ko: "기간이 지나거나 용량을 넘으면 오래된 영상부터 삭제합니다. 고정한 영상, 지금 클립보드에 있는 영상, 1시간 안에 복사한 영상은 자동 정리 대상에서 빠집니다.", en: "Recordings past the period or over the size limit are deleted, oldest first. Pinned recordings, the one on the clipboard and any copied within the last hour are skipped.", ja: "期間を過ぎたり容量を超えたりすると、古い録画から削除します。固定した録画、現在クリップボードにある録画、1時間以内にコピーした録画は自動整理の対象外です。", zh: "超过保留时间或容量上限时，从最旧的录制开始删除。已固定的录制、当前在剪贴板中的录制以及一小时内复制过的录制不在自动清理范围内。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

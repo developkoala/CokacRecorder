@@ -255,6 +255,18 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertTrue(h.coordinator.phase.isRecording)
     }
 
+    func testSystemEventWhileStartingStopsOnceStarted() async throws {
+        let h = try Harness()
+        h.recorder.startBehavior = .delay(seconds: 0.3)
+        h.coordinator.toggle()
+        XCTAssertEqual(h.coordinator.phase, .preparing)
+        h.coordinator.stopForSystemEvent(.screenLocked)
+        await h.waitForPhase(.idle)
+        XCTAssertEqual(h.coordinator.feedback?.stopReason, .screenLocked, "the lock is not dropped")
+        XCTAssertEqual(h.recorder.recordings.first?.stopCalls, 1)
+        XCTAssertEqual(h.recorder.requests.count, 1)
+    }
+
     func testSystemEventStopsAndDoesNotRestart() async throws {
         let h = try Harness()
         h.coordinator.toggle()
@@ -364,6 +376,36 @@ final class RecordingCoordinatorTests: XCTestCase {
         h.clipboard.writeSucceeds = true
         XCTAssertEqual(h.coordinator.copy(item), .copied)
         XCTAssertEqual(h.clipboard.current, [h.store.url(for: item)])
+    }
+
+    func testRecordedBytesWhileRecording() async throws {
+        let h = try Harness()
+        XCTAssertNil(h.coordinator.recordedBytes, "not recording")
+        _ = h.coordinator.toggle()
+        await h.waitForRecording()
+        let recording = try XCTUnwrap(h.recorder.recordings.last)
+        recording.bytesSoFar = 5_000
+        XCTAssertEqual(h.coordinator.recordedBytes, 5_000, "the recording output's count")
+        recording.bytesSoFar = nil
+        try Data(repeating: 1, count: 300).write(to: recording.request.outputURL)
+        XCTAssertEqual(h.coordinator.recordedBytes, 300, "the file's size when the output can't say")
+        _ = h.coordinator.toggle()
+        await h.waitForPhase(.idle)
+        XCTAssertNil(h.coordinator.recordedBytes, "not recording any more")
+    }
+
+    func testNewestExistingURLSkipsMissingFiles() async throws {
+        let h = try Harness()
+        XCTAssertNil(h.store.newestExistingURL, "no recordings yet")
+        await h.recordOnce()
+        h.clock.advance(60)
+        await h.recordOnce()
+        let newest = try XCTUnwrap(h.store.items.first)
+        let older = try XCTUnwrap(h.store.items.last)
+        XCTAssertNotEqual(newest.id, older.id)
+        XCTAssertEqual(h.store.newestExistingURL, h.store.url(for: newest))
+        try FileManager.default.removeItem(at: h.store.url(for: newest))
+        XCTAssertEqual(h.store.newestExistingURL, h.store.url(for: older), "a deleted newest file is skipped")
     }
 
     func testRecopyOfDeletedFileLeavesClipboardAlone() async throws {

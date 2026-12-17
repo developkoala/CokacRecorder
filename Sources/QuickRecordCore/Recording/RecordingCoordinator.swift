@@ -63,6 +63,9 @@ public final class RecordingCoordinator {
     private var active: Active?
     /// Set when the free-space monitor stops a recording, reported once saving is done.
     private var pendingLowDiskStop: LowDiskSpaceStop?
+    /// A sleep, lock or similar event that came while the recording was still starting:
+    /// the recording stops as soon as it has started, instead of running on.
+    private var stopAfterStart: StopReason?
     private var monitorTask: Task<Void, Never>?
     private var feedbackTask: Task<Void, Never>?
     private var failureTask: Task<Void, Never>?
@@ -140,11 +143,30 @@ public final class RecordingCoordinator {
     /// Stops a running recording because of a system event (sleep, lock, display change).
     /// Does nothing if not recording. A recording never resumes on its own afterwards.
     public func stopForSystemEvent(_ reason: StopReason) {
+        if case .preparing = phase {
+            stopAfterStart = reason
+            return
+        }
         requestStop(reason)
     }
 
     /// The display being recorded, if any.
     public var recordingDisplayID: UInt32? { active?.info.displayID }
+
+    /// One of the app's own windows appeared while recording: keep it out of the video.
+    public func refreshExcludedWindows() {
+        guard phase.isRecording else { return }
+        active?.handle.refreshExcludedWindows()
+    }
+
+    /// Size of the recording so far, for showing while recording; nil when not recording
+    /// or before anything is written.
+    public var recordedBytes: Int64? {
+        guard phase.isRecording, let active else { return nil }
+        if let bytes = active.handle.recordedBytes, bytes > 0 { return bytes }
+        let size = store.fileSize(active.url)
+        return size > 0 ? size : nil  // nothing written yet: show no size rather than "0 B"
+    }
 
     // MARK: Start
 
@@ -153,6 +175,7 @@ public final class RecordingCoordinator {
         feedbackTask?.cancel()
         feedback = nil
         lastError = nil
+        stopAfterStart = nil
         phase = .preparing
         Task { await performStart() }
     }
@@ -239,6 +262,10 @@ public final class RecordingCoordinator {
         phase = .recording(info)
         onEvent?(.recordingStarted(info))
         startMonitor(sessionID: sessionID)
+        if let reason = stopAfterStart {
+            stopAfterStart = nil
+            requestStop(reason)
+        }
     }
 
     /// Watches free disk space while recording. There is no length limit: a recording
@@ -482,10 +509,17 @@ public final class RecordingCoordinator {
                 store.discard(url)
                 continue
             }
+            let info: VideoInfo
             do {
-                let info = try await validator.validateVideo(at: url)
-                let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-                let created = (attributes?[.modificationDate] as? Date) ?? now()
+                info = try await validator.validateVideo(at: url)
+            } catch {
+                // Not a playable video: nothing to recover.
+                store.discard(url)
+                continue
+            }
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let created = (attributes?[.modificationDate] as? Date) ?? now()
+            do {
                 let item = try store.commit(
                     inProgressURL: url,
                     createdAt: created,
@@ -495,7 +529,9 @@ public final class RecordingCoordinator {
                 )
                 recovered.append(item)
             } catch {
-                store.discard(url)
+                // A valid recording that can't be moved yet (folder full, unwritable or
+                // gone): keep it in InProgress for the next launch rather than delete it.
+                continue
             }
         }
         if !recovered.isEmpty {

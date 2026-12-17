@@ -8,6 +8,7 @@ private let hotKeySignature: OSType = 0x5152_4543  // 'QREC'
 
 /// A global hotkey through Carbon `RegisterEventHotKey` (PRD FR-01, 5.1).
 /// It works while other apps are active and needs no Accessibility permission.
+/// Each instance holds one hotkey under its own `id`; its handler passes on the others'.
 @MainActor
 final class HotkeyService {
     enum HotkeyError: LocalizedError {
@@ -29,14 +30,26 @@ final class HotkeyService {
     var onPress: (() -> Void)?
     var onRelease: (() -> Void)?
 
+    /// The `EventHotKeyID.id` this instance registers and answers to.
+    let id: UInt32
+
+    init(id: UInt32 = 1) {
+        self.id = id
+    }
+
     private(set) var current: KeyCombo?
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private var suspendedCombo: KeyCombo?
+    /// Whether `register` checks the combination; kept for `resume`.
+    private var validates = true
 
     /// Registers `combo`. If that fails the previous hotkey is registered again.
-    func register(_ combo: KeyCombo) throws {
-        if let error = combo.validate() { throw HotkeyError.invalid(error) }
+    /// - Parameter validating: checks `combo` as a recording shortcut (`KeyCombo.validate`);
+    ///   off for the app's own fixed shortcuts.
+    func register(_ combo: KeyCombo, validating: Bool = true) throws {
+        if validating, let error = combo.validate() { throw HotkeyError.invalid(error) }
+        validates = validating
         try installHandlerIfNeeded()
         let previous = current ?? suspendedCombo
         unregister()
@@ -73,12 +86,12 @@ final class HotkeyService {
     func resume() {
         guard let combo = suspendedCombo else { return }
         suspendedCombo = nil
-        try? register(combo)
+        try? register(combo, validating: validates)
     }
 
     private func registerRaw(_ combo: KeyCombo) throws {
         var ref: EventHotKeyRef?
-        let id = EventHotKeyID(signature: hotKeySignature, id: 1)
+        let id = EventHotKeyID(signature: hotKeySignature, id: self.id)
         // Registered on (and handled at) the event dispatcher target, as the common
         // macOS hotkey libraries do (KeyboardShortcuts, HotKey, MASShortcut).
         // Exclusive: fails if another app holds the same combination, which is how
@@ -147,8 +160,11 @@ private func hotKeyEventHandler(
     guard status == noErr, hotKeyID.signature == hotKeySignature else { return OSStatus(eventNotHandledErr) }
     let kind = GetEventKind(event)
     let service = Unmanaged<HotkeyService>.fromOpaque(userData).takeUnretainedValue()
-    MainActor.assumeIsolated {
+    // Another instance's hotkey: not handled here, so Carbon passes it to the next handler.
+    let handled = MainActor.assumeIsolated { () -> Bool in
+        guard hotKeyID.id == service.id else { return false }
         service.handle(kind: kind)
+        return true
     }
-    return noErr
+    return handled ? noErr : OSStatus(eventNotHandledErr)
 }

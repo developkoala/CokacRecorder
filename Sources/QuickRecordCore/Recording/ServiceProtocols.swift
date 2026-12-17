@@ -73,6 +73,16 @@ public protocol ActiveRecording: AnyObject, Sendable {
     func stop() async throws
     /// Releases the stream without waiting, after a timeout.
     func cancel()
+    /// Bytes written to the file so far, as the recording output reports them; nil when
+    /// it can't say (the coordinator then reads the file's size).
+    var recordedBytes: Int64? { get }
+    /// One of the app's own windows appeared: leave it out of the recording too.
+    func refreshExcludedWindows()
+}
+
+public extension ActiveRecording {
+    var recordedBytes: Int64? { nil }
+    func refreshExcludedWindows() {}
 }
 
 public struct VideoInfo: Equatable, Sendable {

@@ -1,217 +1,250 @@
 # CokacRecorder
 
-> 이전 이름: QuickRecord (PRD의 가칭). 소스 폴더·모듈 이름(`Sources/QuickRecord`, `QuickRecordCore`)은 내부 이름이라 그대로 둡니다.
+> Formerly QuickRecord (the PRD's working title). The source folder and module names (`Sources/QuickRecord`, `QuickRecordCore`) are internal and keep the old name.
 
-메뉴바에 상주하면서 전역 단축키 한 번으로 화면 녹화를 시작하고, 같은 단축키로 끝내면 MP4 파일을 클립보드에 **파일 객체**로 복사하는 macOS 앱입니다. 요구사항은 `../QuickRecord_PRD.md`(v1.0)를 따릅니다.
+A macOS menu bar app: one global shortcut starts a screen recording, and the same shortcut ends it and copies the MP4 to the clipboard as a **file object**. Requirements follow `../QuickRecord_PRD.md` (v1.0).
 
-> **현재 상태: P0 구현 초안. macOS 빌드 성공, 실제 동작은 미검증**
-> macOS(Xcode, macOS SDK 27.2)에서 앱 타깃을 포함한 전체 빌드에 성공했고 자동 테스트 63개가 통과했습니다. 녹화, 단축키, 붙여넣기 같은 실제 동작은 아직 실행해 보지 않았습니다. 아래 ‘검증 현황’을 참고하세요.
+> **Status: P0 implementation draft. Builds on macOS; real-world behaviour not yet verified**
+> The full build, app target included, succeeds on macOS (Xcode, macOS SDK 27.2), and the automated tests pass. Recording, the shortcut and pasting have not been run end to end yet. See “Verification” below.
 
-## 구조
+## Layout
 
 ```text
-QuickRecord/
-├── Package.swift                 # SwiftPM: QuickRecordCore(+테스트), macOS에서는 CokacRecorder 앱 타깃 추가
-├── project.yml                   # XcodeGen 스펙 → CokacRecorder.xcodeproj
+CokacRecorder/
+├── Package.swift                 # SwiftPM: QuickRecordCore (+ tests); on macOS also the CokacRecorder app target
+├── project.yml                   # XcodeGen spec → CokacRecorder.xcodeproj
 ├── scripts/
-│   ├── build-app.sh              # SwiftPM으로 CokacRecorder.app 생성 및 서명
-│   ├── make-dmg.sh               # Developer ID 서명, DMG, 공증, 다운로드 페이지 반영, 배포 커밋
-│   └── signing.env.example       # 로컬 서명 설정 예시 (signing.env는 git 제외)
+│   ├── build-app.sh              # builds and signs CokacRecorder.app with SwiftPM
+│   ├── make-dmg.sh               # Developer ID signing, DMG, notarization, download page update, release commit
+│   └── signing.env.example       # example local signing settings (signing.env is git-ignored)
 ├── Sources/
-│   ├── QuickRecordCore/          # Foundation만 사용 (macOS·Linux에서 빌드/테스트)
+│   ├── QuickRecordCore/          # Foundation only (builds and tests on macOS and Linux)
 │   │   ├── Models/               # RecordingState, RecordingItem, AppSettings, KeyCombo
-│   │   ├── Recording/            # RecordingCoordinator(상태 머신), 서비스 프로토콜, 오류
-│   │   ├── Policies/             # 단축키 중복 차단, 출력 해상도, 모니터 선택, 파일명, 보존 정책
-│   │   └── Storage/              # RecordingStore(파일 이동·기록·정리)
-│   └── QuickRecord/              # macOS 앱
-│       ├── App/                  # main, AppDelegate, 메뉴바(StatusItemController)
-│       ├── Services/             # ScreenRecording, Hotkey, Permission, Clipboard, Feedback, SystemEvent
-│       ├── Features/             # 설정(일반/단축키/녹화/저장소), 온보딩
-│       └── Resources/            # Info.plist(LSUIElement), entitlements
-└── Tests/QuickRecordCoreTests/   # 코어 테스트
+│   │   ├── Recording/            # RecordingCoordinator (state machine), service protocols, errors
+│   │   ├── Policies/             # hotkey repeat gate, output size, display choice, file names, retention, keystroke display (Keystrokes)
+│   │   └── Storage/              # RecordingStore (moving, recording and cleaning up files)
+│   └── QuickRecord/              # the macOS app
+│       ├── App/                  # main, AppDelegate, menu bar (StatusItemController)
+│       ├── Services/             # ScreenRecording, Hotkey, Permission, Clipboard, Feedback, SystemEvent, click and key display (MouseIndicatorOverlay)
+│       ├── Features/             # settings (General/Shortcut/Recording/Storage), onboarding, alert window (low disk space)
+│       └── Resources/            # Info.plist (LSUIElement), entitlements
+└── Tests/QuickRecordCoreTests/   # core tests
 ```
 
-PRD 6.2의 서비스 구성을 따르되, 테스트할 수 있는 로직은 모두 `QuickRecordCore`로 옮겼습니다. 코디네이터는 `ScreenRecording`, `VideoValidating`, `ClipboardWriting` 등의 프로토콜에만 의존하므로, 테스트에서는 가짜 구현을 주입하고 앱에서는 실제 구현을 주입합니다.
+The services follow PRD 6.2, but every piece of logic that can be tested lives in `QuickRecordCore`. The coordinator depends only on protocols such as `ScreenRecording`, `VideoValidating` and `ClipboardWriting`: tests inject fakes, the app injects the real implementations.
 
-## 요구 사항
+## Requirements
 
-- macOS 15 이상 (`SCRecordingOutput` 사용)
-- Xcode 16 이상 (macOS 15 SDK, Swift 6 툴체인)
-- 선택: [XcodeGen](https://github.com/yonaskolb/XcodeGen) (Xcode 프로젝트로 작업할 때)
+- macOS 15 or later (uses `SCRecordingOutput`)
+- Xcode 16 or later (macOS 15 SDK, Swift 6 toolchain)
+- Optional: [XcodeGen](https://github.com/yonaskolb/XcodeGen) (to work in an Xcode project)
 
-## 빌드 및 실행
+## Build and run
 
-> 쉬운 순서만 필요하면 [`BUILD_AND_RELEASE.txt`](BUILD_AND_RELEASE.txt)를 보세요. 개발 중 빌드, 버전 올리기, DMG 만들기, 문제 해결이 한 파일에 있습니다.
+> For just the steps, see [`BUILD_AND_RELEASE.txt`](BUILD_AND_RELEASE.txt): development builds, version bumps, making the DMG and troubleshooting, in one file.
 
-### 방법 A: 스크립트 (Xcode 프로젝트 없이)
+### Option A: scripts (no Xcode project)
 
 ```bash
 cd CokacRecorder
-swift test                                  # 코어 테스트
-scripts/build-app.sh                        # build/CokacRecorder.app (ad-hoc 서명)
+swift test                                  # core tests
+scripts/build-app.sh                        # build/CokacRecorder.app (ad-hoc signed)
 open build/CokacRecorder.app
 ```
 
-앱은 반드시 `open`(또는 Finder)으로 실행하세요. `build/CokacRecorder.app/Contents/MacOS/CokacRecorder`를 터미널에서 직접 실행하면, macOS가 화면 녹화 권한을 CokacRecorder가 아니라 터미널 앱(iTerm, Terminal) 기준으로 확인합니다. 그러면 권한 목록에 CokacRecorder가 나타나지 않습니다.
+Always launch the app with `open` (or from Finder). If you run `build/CokacRecorder.app/Contents/MacOS/CokacRecorder` directly in a terminal, macOS checks the Screen Recording permission against the terminal app (iTerm, Terminal) instead of CokacRecorder, and CokacRecorder never appears in the permission list.
 
-개발 중에는 고정된 서명을 쓰는 것이 좋습니다. 화면 녹화 권한은 코드 서명에 묶이는데, ad-hoc 서명은 빌드할 때마다 바뀌어서 권한을 매번 다시 요청합니다. 인증서 이름은 git이 무시하는 `scripts/signing.env`에서 스크립트들이 읽습니다. 이 파일은 `scripts/make-dmg.sh`를 처음 실행할 때 키체인에서 찾은 값으로 자동으로 만들어지며, 직접 만들어도 됩니다(`scripts/signing.env.example` 참고, 인증서 만드는 방법은 `BUILD_AND_RELEASE.txt` 0번).
+During development, sign with a fixed identity. The Screen Recording permission is tied to the code signature, and an ad-hoc signature changes on every build, so the permission is asked for again each time. The scripts read the certificate name from `scripts/signing.env`, which git ignores. The first run of `scripts/make-dmg.sh` creates it from what it finds in the keychain; you can also write it yourself (see `scripts/signing.env.example`, and section 0 of `BUILD_AND_RELEASE.txt` for making a certificate).
 
 ```bash
-scripts/run.sh      # 종료 → 빌드 → 앱 등록 → (ad-hoc이면 권한 초기화) → 실행
+scripts/run.sh      # quit → build → register the app → (reset permissions if ad-hoc) → launch
 ```
 
-인증서로 서명하면 다시 빌드해도 권한이 유지됩니다. 시스템 설정에는 허용으로 보이는데 앱이 권한이 없다고 하면, 그 허용은 서명이 다른 이전 빌드에 묶여 있는 것입니다. 이럴 때는 `KEEP_PERMISSION=0 scripts/run.sh`로 권한을 초기화한 뒤 메뉴 "녹화 시작" → "Open System Settings" → CokacRecorder 켜기 → "Quit & Reopen" 순서로 다시 허용하세요.
+With a certificate, permissions survive rebuilds. If System Settings shows the app as allowed but the app says it has no permission, that permission belongs to an earlier build with a different signature. Reset it with `KEEP_PERMISSION=0 scripts/run.sh`, then allow it again: menu “Start Recording” → “Open System Settings” → turn on CokacRecorder → “Quit & Reopen”.
 
-### 방법 B: Xcode
+### Option B: Xcode
 
 ```bash
 brew install xcodegen
 cd CokacRecorder && xcodegen generate
-open CokacRecorder.xcodeproj                  # Signing & Capabilities에서 Team 지정 후 Run
+open CokacRecorder.xcodeproj                  # set the Team in Signing & Capabilities, then Run
 ```
 
-`Package.swift`를 Xcode로 직접 열면 코어 테스트(⌘U)를 실행할 수 있습니다. 다만 그렇게 실행한 앱 타깃은 .app 번들이 아니어서(Info.plist 없음) 알림이 꺼지고 Dock 아이콘 처리가 달라집니다. 앱을 실행할 때는 A나 B를 사용하세요.
+Opening `Package.swift` directly in Xcode runs the core tests (⌘U). The app target run that way is not a .app bundle (no Info.plist), so notifications are off and the Dock icon behaves differently. Use A or B to run the app.
 
-### 배포 (PRD 11 4단계)
+### Release (PRD 11, step 4)
 
 ```bash
 scripts/make-dmg.sh
 ```
 
-서명과 공증 준비는 `scripts/ensure-signing.sh`가 알아서 합니다. 키체인에서 Developer ID Application 인증서를 찾고, 공증 프로필 `cokacrecorder-notary`가 없으면 처음 한 번 Apple ID와 앱 암호를 물어 저장합니다. 찾은 값은 `scripts/signing.env`에 적어 둡니다.
+`scripts/ensure-signing.sh` prepares signing and notarization: it finds the Developer ID Application certificate in the keychain and, if the notary profile `cokacrecorder-notary` is missing, asks once for the Apple ID and an app-specific password and stores them. What it finds is written to `scripts/signing.env`.
 
-유니버설 바이너리(arm64 + x86_64)로 빌드하고 Hardened Runtime을 켠 뒤 DMG로 묶어 공증합니다. 번들 ID `com.cokac.CokacRecorder`는 임시값이므로 `Info.plist`와 `project.yml`에서 함께 바꾸세요.
+The build is a universal binary (arm64 + x86_64) with the Hardened Runtime, packed into a DMG and notarized. The bundle ID `com.cokac.CokacRecorder` is provisional; change it in both `Info.plist` and `project.yml`.
 
-## 다운로드 페이지 (GitHub Pages)
+## Download page (GitHub Pages)
 
-https://kstost.github.io/CokacRecorder/ — 저장소 최상위의 `index.html`(한 파일, 외부 리소스 없음, 한국어·영어·일본어·중국어 자동 선택), `assets/`, `downloads/`가 다운로드 페이지입니다. GitHub Pages가 `main` 브랜치의 최상위를 서비스하고, `.nojekyll`이 README 자동 변환을 끕니다. 배포할 DMG는 버전 없는 이름 `downloads/CokacRecorder.dmg`로 두고, 버전·크기·SHA-256은 `downloads/release.json`에 있어 페이지가 읽어 표시합니다. 둘 다 `scripts/make-dmg.sh`가 쓰고 `Release <버전> (build <빌드>)`로 커밋까지 하므로, 배포할 때 `index.html`은 고치지 않고 `git push`만 하면 됩니다(`BUILD_AND_RELEASE.txt` 2-(5), 2-(6)).
+https://kstost.github.io/CokacRecorder/ — the download page is `index.html` at the repository root (a single file, no external resources, Korean/English/Japanese/Chinese chosen automatically), plus `assets/` and `downloads/`. GitHub Pages serves the root of the `main` branch, and `.nojekyll` turns off README rendering. The DMG to ship sits under the unversioned name `downloads/CokacRecorder.dmg`; its version, size and SHA-256 are in `downloads/release.json`, which the page reads. `scripts/make-dmg.sh` writes both and commits them as `Release <version> (build <build>)`, so a release needs no change to `index.html`, only `git push` (`BUILD_AND_RELEASE.txt` 2-(5), 2-(6)).
 
-## 언어
+## Languages
 
-UI는 한국어, 영어, 일본어, 중국어(간체)로 표시됩니다. 앱이 시작될 때 macOS의 선호 언어 목록(시스템 설정 › 일반 › 언어 및 지역, 앱별 언어 포함)에서 지원하는 첫 언어를 고르고, 없으면 영어를 씁니다. 문구는 `L(ko:en:ja:zh:)`로 코드 안에 언어별로 함께 적혀 있습니다(`Sources/QuickRecordCore/Models/Localization.swift`).
+The UI is in Korean, English, Japanese and Simplified Chinese. At launch the app picks the first supported language from the macOS preferred languages (System Settings › General › Language & Region, per-app languages included), and English if there is none. Each string is written in every language in the code with `L(ko:en:ja:zh:)` (`Sources/QuickRecordCore/Models/Localization.swift`).
 
-## 앱 아이콘
+## App icon
 
-`Sources/QuickRecord/Resources/AppIcon/AppIcon-1024.png`는 사용자의 요청으로 codex의 이미지 생성 기능으로 만든 이미지를, 바깥 노이즈를 지우고 macOS 아이콘 규격(1024 px 캔버스, 824 px 라운드 사각형)에 맞춘 것입니다. `scripts/build-app.sh`가 빌드할 때 `sips`·`iconutil`로 `AppIcon.icns`를 만들어 넣습니다. Xcode 프로젝트(project.yml)에는 아이콘이 아직 연결되어 있지 않습니다.
+`Sources/QuickRecord/Resources/AppIcon/AppIcon-1024.png` is an image made at the owner's request with Codex's image generation, with the surrounding noise removed and fitted to the macOS icon grid (1024 px canvas, 824 px rounded square). `scripts/build-app.sh` turns it into `AppIcon.icns` with `sips` and `iconutil` at build time. The Xcode project (project.yml) does not use the icon yet.
 
-## 권한
+## Permissions
 
-| 권한 | 필요 여부 | 비고 |
+| Permission | Needed | Notes |
 |---|---|---|
-| 화면 및 시스템 오디오 녹음 | 필요 | 온보딩 또는 첫 녹화 때 안내. 허용 후 앱을 다시 시작해야 반영될 수 있음(온보딩에 ‘다시 시작’ 버튼) |
-| 손쉬운 사용 / 입력 모니터링 | 불필요 | Carbon `RegisterEventHotKey`는 이 권한 없이 동작 |
-| 알림 | 선택 | 완료 알림을 켰을 때만 요청 |
-| 마이크 | 선택 | 설정 › 녹화 › "마이크 녹음"을 켤 때만 요청(기본 꺼짐). Hardened Runtime용 `com.apple.security.device.audio-input` entitlement 포함 |
+| Screen & System Audio Recording | Required | Explained in onboarding or at the first recording. May need an app restart to take effect (onboarding has a “Restart” button) |
+| Accessibility | Not needed | The shortcut is registered with Carbon `RegisterEventHotKey`, which works without it |
+| Input Monitoring | Only for the keystroke display | Requested at launch and when Settings › Recording › “Show keystrokes” (on by default) is turned on. Keys come from a listen-only event tap; without the permission the keys are left out and recording goes on. The shortcut does not need it |
+| Notifications | Optional | Requested only when completion notifications are on |
+| Microphone | Optional | Requested only when Settings › Recording › “Record the microphone” is on (off by default). Includes the `com.apple.security.device.audio-input` entitlement for the Hardened Runtime |
 
-권한이 없는 상태에서 단축키를 누르면 녹화를 시작하지 않고, 권한 안내 창을 띄웁니다. 이 창은 포커스를 가져갑니다.
+Pressing the shortcut without the permission does not start a recording; it opens a window explaining the permission. That window takes focus.
 
-## 저장 경로
+## Where recordings are saved
 
 ```text
 ~/Library/Application Support/CokacRecorder/
-├── Recordings/     # 검증을 마친 MP4 (클립보드에는 이 경로가 복사됨)
-├── InProgress/     # 녹화 중인 파일. 검증에 성공해야 Recordings/로 이동
-└── history.json    # 최근 녹화 메타데이터 (경로가 아닌 파일명 저장)
+├── Recordings/     # validated MP4s (this path is what goes on the clipboard)
+├── InProgress/     # files being recorded; moved to Recordings/ only after validation
+└── history.json    # recent-recording metadata (stores file names, not paths)
 ```
 
-파일명은 `CokacRecorder_2026-12-15_10-38-21_A1B2.mp4` 형식입니다. 메뉴의 ‘녹화 폴더 열기’와 설정 › 저장소에서 폴더를 열 수 있습니다.
+File names look like `CokacRecorder_2026-12-15_10-38-21_A1B2.mp4`. The menu’s “Open Recordings Folder” and Settings › Storage open the folder.
 
-설정 › 저장소 › 저장 위치 › ‘변경…’으로 완성된 MP4를 저장할 폴더를 직접 고를 수 있습니다.
-- 고른 폴더에는 파일이 하위 폴더 없이 바로 저장됩니다. 녹화 중인 파일(`InProgress/`)과 기록은 계속 Application Support에 둡니다. 고른 폴더의 기록은 폴더마다 `History/<경로 해시>.json`에 따로 저장해서, 폴더를 다시 고르면 고정 표시와 길이 정보가 돌아옵니다.
-- 고른 폴더에서는 `CokacRecorder_`로 시작하는 MP4만 녹화로 다룹니다. 그래서 자동 정리가 사용자의 다른 파일을 지우지 않습니다.
-- 폴더를 바꿔도 이전 녹화는 옮기지 않고 원래 폴더에 남습니다. 녹화 중이거나 저장 중에는 바꿀 수 없습니다.
-- 시작할 때 고른 폴더가 없으면(외장 드라이브 분리 등) 기본 폴더에 저장하고 설정에 경고를 띄웁니다. 녹화 중에 폴더가 사라지면 파일을 `InProgress/`에 남겨 다음 실행 때 복구합니다. 고른 폴더는 앱이 새로 만들지 않습니다.
-- 디스크 여유 공간은 Application Support 쪽과 고른 폴더 쪽 중 작은 값으로 확인합니다.
+Settings › Storage › Location › “Change…” picks a folder for finished MP4s.
+- Files go straight into the chosen folder, with no subfolder. Files being recorded (`InProgress/`) and the history stay in Application Support. The history of a chosen folder is kept per folder in `History/<path hash>.json`, so choosing the folder again brings back pins and durations.
+- In a chosen folder only MP4s starting with `CokacRecorder_` are treated as recordings, and automatic cleanup works on those files only.
+- Changing the folder does not move earlier recordings; they stay where they were. The folder can’t be changed while recording or saving.
+- If the chosen folder is missing at launch (an external drive was ejected, say), recordings go to the default folder and Settings shows a warning. If the folder disappears during a recording, the file stays in `InProgress/` and is recovered at the next launch. The app never creates the chosen folder itself.
+- Free disk space is checked on both the Application Support side and the chosen folder’s side, and the smaller value counts.
 
-## 동작 요약
+## How it works
 
-1. 단축키(기본 `⌃⌥⌘R`)를 누르면 권한, 보존 한도, 디스크 여유 공간(설정한 한계 + 1.2 GB, 기본 1.5 GB)을 확인합니다.
-2. 커서가 있는 모니터를 고르고 종료할 때까지 고정합니다. 커서가 화면 밖에 있으면 가장 가까운 모니터, 그다음 주 모니터 순으로 대신 고릅니다.
-3. `SCRecordingOutput`으로 MP4를 녹화합니다. 코덱은 기본 H.264(설정에서 HEVC 선택 가능)이고, HEVC를 지원하지 않는 Mac에서는 HEVC를 골라도 H.264로 녹화합니다. `SCRecordingOutput`은 코덱과 파일 형식만 받고 비트레이트는 macOS가 정합니다. 녹화 상태로 바꾸는 시점은 `recordingOutputDidStartRecording` 콜백을 받은 뒤입니다.
-4. 다시 누르면 `stopCapture()`를 호출하고 `recordingOutputDidFinishRecording` 콜백을 기다립니다(제한 20초).
-5. 파일 크기가 0보다 큰지, `AVURLAsset`으로 재생 가능하고 비디오 트랙이 있으며 길이가 0보다 큰지 검증합니다. 통과하면 `Recordings/`로 옮기고 `NSPasteboard`에 `NSURL`을 씁니다.
-6. 메뉴바에 체크 표시를 2초 동안 띄우고, 설정에 따라 효과음과 알림을 냅니다.
+`⌃⌥⌘F` opens the recordings folder in Finder from any app, with the newest recording selected (fixed, not a setting; also shown next to “Open Recordings Folder” in the menu, which does the same). With no recording in the folder, the folder just opens. If another app already holds it, only the menu item works.
 
-어느 단계에서든 실패하면 클립보드를 바꾸지 않고 경고 아이콘과 원인을 보여 줍니다. 원인은 메뉴 상단에 다음 녹화를 시작할 때까지 남아 있습니다.
+1. Pressing the shortcut (default `⌃⌥⌘R`) checks the permission, the storage limit and free disk space (the configured floor + 1.2 GB, 1.5 GB by default).
+2. The display under the pointer is chosen and kept until the end. If the pointer is off every screen, the nearest display is used, then the main display.
+3. `SCRecordingOutput` records the MP4. The codec is H.264 by default (HEVC can be chosen in Settings); on a Mac without HEVC support, choosing HEVC still records H.264. `SCRecordingOutput` takes only the codec and file type; macOS decides the bitrate. The state turns to recording once the `recordingOutputDidStartRecording` callback arrives.
+4. Pressing it again calls `stopCapture()` and waits for the `recordingOutputDidFinishRecording` callback (20-second limit).
+5. The file is validated: larger than zero bytes, playable with `AVURLAsset`, with a video track and a duration above zero. If it passes, it moves to `Recordings/` and an `NSURL` is written to `NSPasteboard`.
+6. The menu bar shows a check mark for 2 seconds, with a sound and a notification depending on Settings.
 
-| 상황 | 동작 |
+If any step fails, the clipboard is left as it was, and a warning icon and the cause are shown. The cause stays at the top of the menu until the next recording starts.
+
+| Situation | Behaviour |
 |---|---|
-| 준비·저장 중 단축키 입력 | 무시하고 경고음. 키 자동 반복과 0.4초 안의 연속 입력도 무시 |
-| 녹화 중 디스크 여유 공간이 설정한 한계(설정 › 저장소, 100 MB–100 GB, 기본 300 MB) 미만 | 자동 종료 후 유효한 파일만 복사. 남은 공간·한계·디스크·저장 결과를 담은 창을 띄움 |
-| 잠자기, 화면 잠금, 사용자 전환 | 종료하고 유효한 파일 마무리. 자동으로 재개하지 않음 |
-| 녹화 중인 모니터 분리 | 종료하고 유효한 파일만 복사, 알림에 사유 표시 |
-| 녹화 중 앱 종료 | ‘저장 후 종료 / 취소’ 확인 창 |
-| 강제 종료 후 다음 실행 | `InProgress/`의 파일을 검증해 유효하면 ‘복구됨’으로 추가(복사하지 않음), 아니면 삭제 |
-| 클립보드 복사 실패 | 파일은 남기고 메뉴의 ‘마지막 영상 다시 복사’ 제공 |
-| 복사하려는 파일이 삭제됨 | 안내 후 목록 갱신, 클립보드는 그대로 둠 |
+| Shortcut pressed while preparing or saving | Ignored with a beep. Key auto-repeat is ignored too: a press counts only after the previous one was released (no timing) |
+| Free disk space drops below the configured floor while recording (Settings › Storage, 100 MB–100 GB, 300 MB by default) | Stops automatically and copies only a valid file. A window shows the space left, the floor, the disk and what was saved |
+| Sleep, screen lock, user switch | Stops and finishes a valid file. Does not resume. If it happens while the recording is still starting, the recording stops as soon as it has started |
+| The display being recorded is disconnected | Stops and copies only a valid file; the notification gives the reason |
+| Quitting the app while recording | Confirmation: “Save and Quit / Cancel” |
+| Next launch after a forced quit | Files in `InProgress/` are validated; valid ones are added as “(recovered)” (not copied), unplayable ones are deleted. A valid file that can’t be moved yet (folder full, unwritable or gone) stays in `InProgress/` for the next launch |
+| Copying to the clipboard fails | The file is kept; the menu offers “Copy Last Video Again” |
+| The file to copy has been deleted | Explains, refreshes the list, leaves the clipboard as it was |
 
-**보존 정책:** 7일이 지난 영상을 지운 뒤, 합계가 5 GB 미만이 될 때까지 오래된 영상부터 지웁니다. 고정한 영상, 지금 클립보드에 있는 영상, 1시간 안에 복사한 영상은 지우지 않습니다. 클립보드를 읽을 수 없을 때는 마지막으로 복사한 영상을 지우지 않습니다. 보호 대상만으로 한도를 넘으면 새 녹화를 거절합니다.
+**Retention:** recordings older than 7 days are removed, then the oldest go until the total is below 5 GB. Pinned recordings, the one on the clipboard now and any copied within the last hour are left out of cleanup. When the clipboard can’t be read, the last copied recording is left out too. If the protected recordings alone exceed the limit, new recordings are refused.
 
-## PRD에서 구체화하거나 해석한 부분
+## Overlays in the video
 
-- **해상도 기본값:** ‘1920×1080 이내’입니다. 원본 비율을 유지하고 업스케일하지 않으며 짝수 픽셀로 맞춥니다. 세로 모니터에는 1080×1920 상자를 적용합니다. ‘원본’은 코덱 한계 안으로 줄입니다(H.264 4096×2304, HEVC 8192×4320).
-- **코덱 기본값:** H.264입니다(PRD 5.2). 용량을 줄이려고 한때 HEVC를 기본으로 했지만, 실제로는 HEVC 파일이 더 커서 H.264로 되돌렸습니다(2026-12-15 결정). 비트레이트는 macOS가 정하기 때문입니다. HEVC가 기본이던 때 저장된 설정은 이어받지 않습니다(`videoCodecV2` 키). HEVC는 4096×2304보다 큰 원본 해상도를 그대로 녹화할 때 고릅니다.
-- **`failed` 상태:** 실패하면 `failed`로 바뀌고 5초 뒤 `idle`로 돌아갑니다. `failed` 상태에서도 단축키로 바로 새 녹화를 시작할 수 있습니다.
-- **단축키 충돌 감지:** `kEventHotKeyExclusive` 옵션으로 등록해, 다른 앱이 이미 쓰는 조합이면 실패하도록 했습니다. 새 키 등록에 실패하면 기존 키를 다시 등록합니다. ⌘ 또는 ⌃를 반드시 포함해야 하고(F1–F20은 단독 허용), macOS 예약 단축키는 거부합니다.
-- **녹화에서 제외하는 창:** 앱 자신의 창(설정·온보딩)은 녹화에서 뺍니다. 메뉴바 아이콘도 앱 소유라 영상에 나오지 않습니다.
-- **자동 정리 보호 시간:** ‘즉시 삭제하지 않는다’를 ‘복사 후 1시간 보호’로 정했습니다.
-- **알림 문구와 UI:** 한국어로만 작성했습니다(지역화 파일 없음).
+While recording, a transparent window over the screen (`MouseIndicatorOverlay`) draws the input into the video. It ignores the mouse and never takes focus.
 
-## 검증 현황
+- **Clicks and drags** (Settings › Recording › “Show clicks and drags”, on by default, only while the cursor is shown): a circle and a ripple where a button goes down, the drag path as a line, and the words Click · Drag · Drop. Mouse events come from a global monitor, which needs no extra permission.
+- **Keystrokes** (Settings › Recording › “Show keystrokes”, on by default): typed characters join in one cap; shortcuts and Return, Tab, Delete, Esc, arrows and F-keys each get their own cap. ⌘ ⌃ ⌥ show the moment they go down, and the last cap stays pressed in while keys are held. Position (21 steps on each axis) and text size (12–48 pt) can be chosen. Needs the Input Monitoring permission (see “Permissions”). The display rules are in `QuickRecordCore/Policies/Keystrokes.swift`.
 
-### 실행한 것
+## Where the PRD was made concrete or interpreted
 
-- macOS(Apple Silicon, Xcode, macOS SDK 27.2) `swift test`: 앱 타깃 포함 빌드 성공, 63개 테스트 통과 (2026-12-15)
-- Linux(Swift 6.4.3) `swift test`: 63개 테스트 통과. 직렬 3회, 병렬 1회 실행해 모두 실패 없음.
-  - 상태 머신: 정상 흐름 순서(preparing → recording → finalizing → idle), 준비·저장 중 입력 무시, 시작·마무리 타임아웃, 늦게 끝난 시작 취소, 이전 세션의 중단 콜백 무시
-  - 실패 경로: 권한 없음, 검증 실패, 0바이트 파일, 출력 실패, 디스크 부족, 저장 한도 초과. 모두 클립보드를 건드리지 않음
-  - 중단 처리: 모니터 분리, 잠금, 최대 시간, 녹화 중 디스크 부족
-  - 클립보드: 자동 복사 끔, 복사 실패 후 재복사, 삭제된 파일 재복사
-  - 보존: 기간과 용량 정리, 고정·클립보드 보호, 보호 해제 뒤 정리
-  - 기타: 50회 반복 녹화(동시 세션 최대 1개, 파일명 중복 0), 앱 종료 시 저장, 강제 종료 복구
-  - 정책: 단축키 게이트, 키 조합 검증, 해상도 계산(Retina, 울트라와이드, 세로, 5K, 비율 유지), 모니터 선택(경계, 음수 좌표, 화면 밖), 파일명, 설정 기본값과 보정, 저장소
+- **Default resolution:** “up to 1920×1080”. Keeps the aspect ratio, never upscales, rounds to even pixels. Portrait displays get a 1080×1920 box. “Original” is scaled down to the codec’s limit (H.264 4096×2304, HEVC 8192×4320).
+- **Default codec:** H.264 (PRD 5.2). HEVC was the default for a while to make files smaller, but HEVC files actually came out larger, so it went back to H.264 (decided 2026-12-15): macOS decides the bitrate. Settings saved while HEVC was the default are not carried over (`videoCodecV2` key). HEVC is for recording sources larger than 4096×2304 at full size.
+- **`failed` state:** a failure moves to `failed`, which returns to `idle` after 5 seconds. A new recording can be started with the shortcut right away, even in `failed`.
+- **Shortcut conflicts:** registered with `kEventHotKeyExclusive`, so a combination another app already uses fails. If a new key fails to register, the previous one is registered again. ⌘ or ⌃ is required (F1–F20 may stand alone), and shortcuts macOS reserves are refused, as is ⌃⌥⌘F, which opens the recordings folder (see “How it works”).
+- **Windows left out of the recording:** the app’s own windows (Settings, onboarding, alerts, About) are left out, including ones opened during a recording: the stream’s filter is updated when one appears, so it can show for a moment before that. The menu bar icon belongs to the app, so it doesn’t appear in the video either. The click and key display window is not left out, since it has to be in the video (windows are excluded one by one, not the whole app).
+- **Cleanup grace period:** “don’t delete right away” was set as “protected for 1 hour after copying”.
+- **Notification text and UI:** written in Korean, English, Japanese and Simplified Chinese (see “Languages”).
 
-### 실행하지 못한 것: 미검증 (macOS 실기 필요)
+## Verification
 
-| 항목 | 상태 |
+### Run
+
+- macOS (Apple Silicon, Xcode, macOS SDK 27.2) `swift test`: build including the app target succeeded, the 63 tests of that time passed (2026-12-15)
+- Linux (Swift 6.4.3) `swift test`: the 63 tests of that time passed. Run 3 times serially and once in parallel, with no failures.
+  - State machine: the normal order (preparing → recording → finalizing → idle), input ignored while preparing or saving, start and finish timeouts, cancelling a start that finished late, ignoring stop callbacks from an earlier session
+  - Failure paths: no permission, failed validation, zero-byte file, output failure, low disk space, storage limit exceeded. None of them changes the clipboard
+  - Interruptions: display disconnected, lock (also while still starting), no length limit, low disk space while recording
+  - Clipboard: auto-copy off, copying again after a failure, copying a deleted file again
+  - Retention: cleanup by age and size, pinned and clipboard protection, cleanup after protection ends
+  - Other: 50 recordings in a row (at most one session at a time, no duplicate file names), saving on quit, recovery after a forced quit
+  - Policies: shortcut gate, key combination validation, size calculation (Retina, ultrawide, portrait, 5K, aspect ratio), display choice (edges, negative coordinates, off screen), file names, settings defaults and correction, storage
+
+### Not run: unverified (needs a real Mac)
+
+| Item | Status |
 |---|---|
-| `scripts/build-app.sh`로 .app 생성 및 실행 | **미검증** |
-| ScreenCaptureKit 녹화 → MP4 생성 → QuickTime 재생 | **미검증** |
-| 전역 단축키(다른 앱 사용 중, 포커스 유지) | **미검증** |
-| Finder에서 ⌘V로 MP4 붙여넣기 | **미검증** |
-| Retina, 외부, 세로 모니터, 모니터 분리 | **미검증** |
-| 잠자기·잠금·권한 철회 시 동작 | **미검증** |
-| PRD 9 성능 목표(150ms 피드백, 1초 시작, 2초 복사, 대기 CPU·메모리) | **미측정** |
-| Developer ID 서명, 공증, DMG 생성 | 확인 (2026-12-15, `scripts/make-dmg.sh`: 공증 Accepted, staple 성공, `source=Notarized Developer ID`) |
-| 다른 Mac에서 DMG 설치·실행 | **미검증** |
+| Building and launching the .app with `scripts/build-app.sh` | **Unverified** |
+| ScreenCaptureKit recording → MP4 → playback in QuickTime | **Unverified** |
+| Global shortcut (while using other apps, focus kept) | **Unverified** |
+| Pasting the MP4 in Finder with ⌘V | **Unverified** |
+| Retina, external and portrait displays, display disconnect | **Unverified** |
+| Sleep, lock, permission revoked | **Unverified** |
+| PRD 9 performance targets (150 ms feedback, 1 s start, 2 s copy, idle CPU and memory) | **Not measured** |
+| Developer ID signing, notarization, DMG | Confirmed (2026-12-15, `scripts/make-dmg.sh`: notarization Accepted, staple succeeded, `source=Notarized Developer ID`) |
+| Installing and running the DMG on another Mac | **Unverified** |
 
-### 대상 앱 붙여넣기 호환성 (PRD 10.1)
+### Pasting into other apps (PRD 10.1)
 
-CokacRecorder가 하는 일은 파일 URL을 클립보드에 넣는 것까지입니다. 대상 앱이 그 파일을 첨부로 받는지, 영상 내용을 분석하는지는 별개 문제이며 아직 확인하지 않았습니다.
+CokacRecorder’s part ends with putting a file URL on the clipboard. Whether the target app accepts the file as an attachment, or analyses the video, is a separate matter and has not been checked yet.
 
-| 대상 앱 | 버전 | ⌘V 첨부 | 대체 방법 | 확인일 |
+| Target app | Version | ⌘V attachment | Fallback | Checked |
 |---|---|---|---|---|
-| Finder | | 미검증 | – | |
-| Codex Desktop | | 미검증 | 드래그 / 파일 첨부 | |
-| ChatGPT (macOS 앱) | | 미검증 | 드래그 / 파일 첨부 | |
-| ChatGPT (웹, Safari/Chrome) | | 미검증 | 드래그 / 파일 첨부 | |
-| Slack / 메신저 | | 미검증 | 드래그 / 파일 첨부 | |
+| Finder | | Unverified | – | |
+| Codex Desktop | | Unverified | Drag / attach file | |
+| ChatGPT (macOS app) | | Unverified | Drag / attach file | |
+| ChatGPT (web, Safari/Chrome) | | Unverified | Drag / attach file | |
+| Slack / messengers | | Unverified | Drag / attach file | |
 
-## macOS에서 처음 확인할 것 (기술 검증 단계)
+## First checks on macOS (technical validation)
 
 1. `scripts/build-app.sh` → `open build/CokacRecorder.app`
-2. 첫 실행: 온보딩 → 권한 허용 → 다시 시작
-3. 다른 앱에서 `⌃⌥⌘R` 두 번 → 알림 → Finder 빈 창에서 ⌘V → QuickTime 재생
-4. 위 호환성 표를 실제 버전으로 채우기
-5. 녹화 중 화면 잠금과 외부 모니터 분리 시험
-6. Console.app에서 `subsystem:com.cokac.CokacRecorder` 로그 확인
+2. First launch: onboarding → allow the permission → restart
+3. In another app, press `⌃⌥⌘R` twice → notification → ⌘V in an empty Finder window → play in QuickTime
+4. Fill in the compatibility table above with real versions
+5. Lock the screen and disconnect an external display while recording
+6. Check the `subsystem:com.cokac.CokacRecorder` log in Console.app
 
-## 알려진 제약과 주의
+## Known limits and cautions
 
-- **녹화 권한 재확인:** macOS 15는 화면 녹화 앱에 허용을 주기적으로 다시 묻습니다. 단축키를 누른 순간 이 창이 뜨면 시작이 10초 제한에 걸려 실패할 수 있습니다. 허용한 뒤 다시 누르면 됩니다.
-- **소리:** 시스템 소리는 기본으로 녹음합니다(추가 권한 없음). 마이크는 설정에서 켤 때만 녹음합니다. CokacRecorder 자신의 효과음은 녹음하지 않습니다. 둘 다 MP4 안에 AAC로 들어갑니다.
-- **녹화 대상:** 창 녹화와 영역 녹화는 지원하지 않습니다(P1).
-- **로그인 시 실행:** 설정 › 일반 › "로그인 시 자동 실행"(기본 꺼짐, `SMAppService.mainApp`). 등록된 앱 경로가 실행되므로 `/Applications`에 설치한 앱에서 켜는 것이 좋습니다.
-- **저장 위치:** 사용자가 바꿀 수 없습니다(후속 기능).
-- **녹화 중 화면 표시:** 녹화 중에는 macOS 자체 표시(메뉴바의 보라색 아이콘)와 CokacRecorder의 빨간 아이콘이 함께 나타나며, 둘 다 숨길 수 없습니다.
-- **로그:** 파일 경로와 영상 내용은 기록하지 않습니다. 오류 메시지는 public으로 남깁니다.
+- **Recording permission re-check:** macOS 15 periodically asks again whether to allow screen recording apps. If that prompt appears the moment the shortcut is pressed, the start can hit the 10-second limit and fail. Allow it and press again.
+- **Sound:** system sound is recorded by default (no extra permission). The microphone is recorded only when turned on in Settings. CokacRecorder’s own sound effects are not recorded. Both go into the MP4 as AAC.
+- **What is recorded:** window and area recording are not supported (P1).
+- **Launch at login:** Settings › General › “Open at login” (off by default, `SMAppService.mainApp`). The registered app path is what launches, so turn it on from the copy installed in `/Applications`.
+- **Save location:** can be changed in Settings › Storage (see “Where recordings are saved”). If the chosen folder is synced, such as iCloud Drive, the recordings are synced with it.
+- **Recording indicators:** while recording, CokacRecorder’s menu bar icon turns red and macOS shows its own recording indicator. The macOS indicator is system behaviour that the app does not control, and a full menu bar can hide the icon. The menu shows the elapsed time and the size written so far (`SCRecordingOutput.recordedFileSize`); Settings › General can also show either next to the icon (both off by default, since a wider item is more easily hidden).
+- **Logs:** the app does not itself write file paths or video content to the log. System errors are logged as they are, as public (`String(describing: error)`), so a file path inside an error object can appear in the log.
+- **Keystroke display:** what is typed while recording goes into the video as it is. Keys that macOS handles as secure input, such as in password fields, are not passed to event taps and usually don’t show, but fields that don’t use secure input are an exception.
+
+## License
+
+CokacRecorder is released under the [MIT License](LICENSE). Copyright (c) 2026 Seungtae Kim.
+
+## Disclaimer
+
+THIS SOFTWARE IS PROVIDED “AS IS,” WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+
+IN NO EVENT SHALL THE AUTHOR, COPYRIGHT HOLDERS, OR CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OF THE SOFTWARE.
+
+This includes, but is not limited to:
+
+- Data loss or corruption
+- System damage or malfunction
+- Security breaches or vulnerabilities
+- Financial loss
+- Direct, indirect, incidental, special, punitive, or consequential damages
+
+The user assumes full responsibility for all consequences arising from the use of this software, whether such use was intended, authorized, or foreseeable.
+
+**ALL RISKS ASSOCIATED WITH USE ARE BORNE BY THE USER.**

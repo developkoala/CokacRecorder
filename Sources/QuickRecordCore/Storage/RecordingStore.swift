@@ -188,6 +188,12 @@ public final class RecordingStore {
 
     public var recent: [RecordingItem] { Array(items.prefix(10)) }
 
+    /// The newest recording whose file is still in the recordings folder, for opening the
+    /// folder with it selected; nil when there is none.
+    public var newestExistingURL: URL? {
+        items.first { fileExists($0.fileName) }.map(url(for:))
+    }
+
     public var totalBytes: Int64 { items.reduce(0) { $0 + $1.sizeBytes } }
 
     /// A fresh path in `InProgress/` for a recording starting at `date`.
@@ -222,8 +228,17 @@ public final class RecordingStore {
         } else {
             try fileManager.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
         }
-        // Across volumes (an external drive) this copies, then removes the original.
-        try fileManager.moveItem(at: inProgressURL, to: destination)
+        // Across volumes (an external drive) this copies, then removes the original. If the
+        // copy fails part way, remove what it left so a partial file is never taken for a
+        // recording; the original stays in InProgress.
+        do {
+            try fileManager.moveItem(at: inProgressURL, to: destination)
+        } catch {
+            if fileManager.fileExists(atPath: inProgressURL.path) {
+                try? fileManager.removeItem(at: destination)
+            }
+            throw error
+        }
         let item = RecordingItem(
             fileName: name,
             createdAt: createdAt,

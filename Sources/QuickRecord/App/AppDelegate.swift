@@ -12,6 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsStore = SettingsStore()
     private let permission = PermissionService()
     private let hotkeys = HotkeyService()
+    /// ⌃⌥⌘F: opens the recordings folder (`KeyCombo.openFolder`).
+    private let folderHotkey = HotkeyService(id: 2)
+    /// Set while ⌃⌥⌘F is down, so the key's auto-repeat opens the folder once.
+    private var folderHotkeyHeld = false
     private var gate = HotkeyToggleGate()
 
     private var coordinator: RecordingCoordinator!
@@ -125,6 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             feedback: feedback
         )
         settingsModel.onHotkeyRegistered = { [weak self] in self?.statusItem.hotkeyProblem = nil }
+        settingsModel.onHotkeyCaptureChanged = { [weak self] capturing in
+            guard let self else { return }
+            if capturing { self.folderHotkey.suspend() } else { self.folderHotkey.resume() }
+        }
+        NSApp.mainMenu = MainMenu.make(openSettings: #selector(openSettingsFromMenu), target: self)
+        observeWindows()
 
         hotkeys.onPress = { [weak self] in
             guard let self else { return }
@@ -136,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkeys.onRelease = { [weak self] in self?.gate.keyUp() }
         registerHotkey()
+        registerFolderHotkey()
 
         mouseOverlay = MouseIndicatorOverlay(coordinator: coordinator, settings: settingsStore)
         // The key display is on but this build has no Input Monitoring yet (a rebuild
@@ -199,6 +210,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func registerFolderHotkey() {
+        folderHotkey.onPress = { [weak self] in
+            guard let self, !self.folderHotkeyHeld else { return }
+            self.folderHotkeyHeld = true
+            self.openRecordingsFolder()
+        }
+        folderHotkey.onRelease = { [weak self] in self?.folderHotkeyHeld = false }
+        do {
+            try folderHotkey.register(.openFolder, validating: false)
+        } catch {
+            // Another app holds ⌃⌥⌘F: the menu's Open Recordings Folder still works.
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            log.error("Folder hotkey not registered: \(message, privacy: .public)")
+        }
+    }
+
+    private func openRecordingsFolder() {
+        log.notice("Opening the recordings folder (hotkey)")
+        coordinator.store.revealNewestInFinder()
+    }
+
     private func registerHotkey() {
         do {
             try hotkeys.register(settingsStore.settings.hotkey)
@@ -224,12 +256,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
-            observeClose(of: window)
         }
-        showInAppSwitcher()
-        NSApp.activate()
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        if let settingsWindow { bringForward(settingsWindow) }
     }
+
+    /// Settings… (⌘,) in the app menu (`MainMenu`).
+    @objc private func openSettingsFromMenu() { showSettings() }
 
     /// A window that takes the focus: a recording ended without the user asking, and
     /// the notification alone is easy to miss.
@@ -252,10 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.level = .floating
         window.center()
         lowDiskWindow = window
-        observeClose(of: window)
-        showInAppSwitcher()
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        bringForward(window)
         NSSound(named: "Basso")?.play()
     }
 
@@ -273,34 +302,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             onboardingWindow = window
-            observeClose(of: window)
         }
-        showInAppSwitcher()
-        NSApp.activate()
-        onboardingWindow?.makeKeyAndOrderFront(nil)
+        if let onboardingWindow { bringForward(onboardingWindow) }
     }
 
-    // A menu bar app (.accessory) is left out of ⌘Tab and the Dock. While the settings,
-    // onboarding or low-disk window is open the app is a regular one, so the user can switch away and
-    // back with ⌘Tab; when the last of them closes it goes back to the menu bar only.
+    // A menu bar app (.accessory) is left out of ⌘Tab and the Dock, and never shows its
+    // menus in the menu bar. While the settings, onboarding or low-disk window is open the
+    // app is a regular one, so the user can switch away and back with ⌘Tab and the menu
+    // bar shows CokacRecorder's menus (`MainMenu`); when the last of them closes it goes
+    // back to the menu bar item only.
 
-    private func showInAppSwitcher() {
-        if NSApp.activationPolicy() != .regular {
+    /// Puts the window in front, with the app active and owning the menu bar.
+    private func bringForward(_ window: NSWindow) {
+        let becameRegular = NSApp.activationPolicy() != .regular
+        if becameRegular {
             NSApp.setActivationPolicy(.regular)
         }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        coordinator?.refreshExcludedWindows()  // also for a window that doesn't become key
+        guard becameRegular else { return }
+        // Right after .accessory → .regular, macOS often makes the app active but leaves
+        // the previous app's menus in the menu bar. Check once the switch has settled. Only
+        // while CokacRecorder is still the active app with this window key: if the user has
+        // moved to another app meanwhile, their focus is left alone. Then hand activation
+        // to the Dock (cooperatively: the active app yields first) and take it back, which
+        // makes the menu bar follow.
+        Task { @MainActor [weak window] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let window, window.isVisible, window.isKeyWindow, NSApp.isActive else { return }
+            let owner = NSWorkspace.shared.menuBarOwningApplication
+            guard owner?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+            guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return }
+            log.notice("Menu bar still owned by \(owner?.bundleIdentifier ?? "none", privacy: .public); reactivating")
+            NSApp.yieldActivation(to: dock)
+            dock.activate(from: NSRunningApplication.current, options: [])
+            try? await Task.sleep(for: .milliseconds(150))
+            guard window.isVisible else { return }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .milliseconds(150))
+            if window.isVisible, !NSApp.isActive {
+                // Left as is rather than forced: the user may have moved on meanwhile.
+                log.error("Reactivation was refused; CokacRecorder is not the active app")
+            }
+        }
     }
 
-    private func observeClose(of window: NSWindow) {
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] note in
+    /// Watches every window of the app, once: when the last titled one (settings,
+    /// onboarding, low-disk, About, an alert) closes, back to the menu bar only; when one
+    /// becomes key during a recording, it is left out of the video.
+    /// The status item, its menus and the input overlay are untitled, so they don't count.
+    private func observeWindows() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
             let closing = note.object as? NSWindow
             MainActor.assumeIsolated {
-                guard let self else { return }
-                let stillOpen = [self.settingsWindow, self.onboardingWindow, self.lowDiskWindow].contains { window in
-                    guard let window, window !== closing else { return false }
-                    return window.isVisible
+                guard closing?.styleMask.contains(.titled) == true else { return }
+                let stillOpen = NSApp.windows.contains { window in
+                    window !== closing && window.isVisible && window.styleMask.contains(.titled)
                 }
                 if !stillOpen { NSApp.setActivationPolicy(.accessory) }
             }
+        }
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.coordinator?.refreshExcludedWindows() }
         }
     }
 

@@ -47,6 +47,8 @@ final class KeyComboTests: XCTestCase {
         XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.q, modifiers: M.command).validate(), .reservedBySystem)
         XCTAssertEqual(KeyCombo(keyCode: KeyCombo.Key.five, modifiers: M.command | M.shift).validate(), .reservedBySystem)
         XCTAssertNil(KeyCombo(keyCode: 0x69, modifiers: 0).validate(), "F13 alone is fine")
+        XCTAssertEqual(KeyCombo.openFolder.validate(), .usedForOpenFolder, "⌃⌥⌘F opens the recordings folder")
+        XCTAssertNil(KeyCombo(keyCode: KeyCombo.Key.f, modifiers: M.control | M.command).validate())
     }
 
     func testDisplayOrder() {
@@ -225,6 +227,13 @@ final class RetentionPolicyTests: XCTestCase {
         let a = item(daysAgo: 1, gb: 5, pinned: true)
         XCTAssertFalse(policy.plan(items: [a], protectedIDs: [], now: now).isWithinLimit)
     }
+
+    func testExactlyAtLimitDeletesTheOldestDeletable() {
+        let old = item(daysAgo: 2, gb: 2), new = item(daysAgo: 1, gb: 3)
+        let plan = policy.plan(items: [new, old], protectedIDs: [], now: now)
+        XCTAssertEqual(plan.deletions, [old.id], "5 GB is not below the 5 GB limit")
+        XCTAssertTrue(plan.isWithinLimit)
+    }
 }
 
 final class ClipboardProtectionTests: XCTestCase {
@@ -268,6 +277,21 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.videoCodec, .h264, "H.264 by default")
         XCTAssertEqual(s.retentionDays, 7)
         XCTAssertEqual(s.maxStorageBytes, 5 * AppSettings.gigabyte)
+    }
+
+    func testOneBadValueKeepsTheOtherSettings() throws {
+        let json = #"{"autoCopy": "yes", "retentionDays": 30, "recordingsFolderPath": "/Volumes/Work"}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(s.autoCopy, AppSettings().autoCopy, "the bad value falls back to its default")
+        XCTAssertEqual(s.retentionDays, 30)
+        XCTAssertEqual(s.recordingsFolderPath, "/Volumes/Work")
+    }
+
+    func testRecordedSizeIsOffByDefaultAndRoundTrips() throws {
+        XCTAssertFalse(AppSettings().showsRecordedSize)
+        var s = AppSettings(); s.showsRecordedSize = true
+        let round = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertTrue(round.showsRecordedSize)
     }
 
     func testElapsedTimeIsOffAndOldKeyIsNotCarriedOver() throws {

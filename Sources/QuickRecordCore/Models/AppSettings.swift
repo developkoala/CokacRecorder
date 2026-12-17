@@ -95,6 +95,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Off by default: the elapsed time widens the menu bar item, and on a full menu
     /// bar (notched MacBooks) macOS then hides the item, which looks like a quit.
     public var showsElapsedTime: Bool = false
+    /// The size of the recording so far next to the menu bar icon (the user's decision,
+    /// 2026-12-17). Off by default for the same reason as the elapsed time.
+    public var showsRecordedSize: Bool = false
     /// Automatic cleanup (at launch, before and after each recording). When off nothing
     /// is deleted automatically and the storage limit does not block recording.
     /// Folder for finished recordings, chosen by the user; nil for the default
@@ -115,6 +118,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case hotkey, resolution, framesPerSecond, showsCursor, showsMouseClicks, recordsSystemAudio, recordsMicrophone, autoCopy, playsSound, showsNotification
         // A new key, so a stored `true` from builds where it was the default is not carried over.
         case showsElapsedTime = "showsElapsedTimeInMenuBar"
+        case showsRecordedSize = "showsRecordedSizeInMenuBar"
         // A new key, so the `false` stored while the default was off is not carried over.
         case showsKeystrokes = "showsKeystrokesV2"
         // A new key, so the `hevc` stored while it was the default is not carried over.
@@ -123,29 +127,32 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case autoCleanup, retentionDays, maxStorageBytes, hasCompletedOnboarding, recordingsFolderPath, minimumFreeBytes
     }
 
-    /// Missing keys keep their defaults, so older saved settings still load.
+    /// Missing keys keep their defaults, so older saved settings still load; a key with a
+    /// value of the wrong type (an edited file) keeps its default too, instead of the whole
+    /// file being dropped for one bad value.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
-        hotkey = try c.decodeIfPresent(KeyCombo.self, forKey: .hotkey) ?? d.hotkey
+        hotkey = (try? c.decodeIfPresent(KeyCombo.self, forKey: .hotkey)) ?? d.hotkey
         resolution = (try? c.decodeIfPresent(ResolutionPreset.self, forKey: .resolution)) ?? d.resolution
         videoCodec = (try? c.decodeIfPresent(VideoCodec.self, forKey: .videoCodec)) ?? d.videoCodec
-        framesPerSecond = try c.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? d.framesPerSecond
-        showsCursor = try c.decodeIfPresent(Bool.self, forKey: .showsCursor) ?? d.showsCursor
-        showsMouseClicks = try c.decodeIfPresent(Bool.self, forKey: .showsMouseClicks) ?? d.showsMouseClicks
-        recordsSystemAudio = try c.decodeIfPresent(Bool.self, forKey: .recordsSystemAudio) ?? d.recordsSystemAudio
-        recordsMicrophone = try c.decodeIfPresent(Bool.self, forKey: .recordsMicrophone) ?? d.recordsMicrophone
-        showsKeystrokes = try c.decodeIfPresent(Bool.self, forKey: .showsKeystrokes) ?? d.showsKeystrokes
+        framesPerSecond = (try? c.decodeIfPresent(Int.self, forKey: .framesPerSecond)) ?? d.framesPerSecond
+        showsCursor = (try? c.decodeIfPresent(Bool.self, forKey: .showsCursor)) ?? d.showsCursor
+        showsMouseClicks = (try? c.decodeIfPresent(Bool.self, forKey: .showsMouseClicks)) ?? d.showsMouseClicks
+        recordsSystemAudio = (try? c.decodeIfPresent(Bool.self, forKey: .recordsSystemAudio)) ?? d.recordsSystemAudio
+        recordsMicrophone = (try? c.decodeIfPresent(Bool.self, forKey: .recordsMicrophone)) ?? d.recordsMicrophone
+        showsKeystrokes = (try? c.decodeIfPresent(Bool.self, forKey: .showsKeystrokes)) ?? d.showsKeystrokes
         keystrokePosition = (try? c.decodeIfPresent(KeystrokePosition.self, forKey: .keystrokePosition)) ?? d.keystrokePosition
         keystrokeFontSize = (try? c.decodeIfPresent(Int.self, forKey: .keystrokeFontSize)) ?? d.keystrokeFontSize
-        autoCopy = try c.decodeIfPresent(Bool.self, forKey: .autoCopy) ?? d.autoCopy
-        playsSound = try c.decodeIfPresent(Bool.self, forKey: .playsSound) ?? d.playsSound
-        showsNotification = try c.decodeIfPresent(Bool.self, forKey: .showsNotification) ?? d.showsNotification
-        showsElapsedTime = try c.decodeIfPresent(Bool.self, forKey: .showsElapsedTime) ?? d.showsElapsedTime
-        autoCleanup = try c.decodeIfPresent(Bool.self, forKey: .autoCleanup) ?? d.autoCleanup
-        retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? d.retentionDays
-        maxStorageBytes = try c.decodeIfPresent(Int64.self, forKey: .maxStorageBytes) ?? d.maxStorageBytes
-        hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? d.hasCompletedOnboarding
+        autoCopy = (try? c.decodeIfPresent(Bool.self, forKey: .autoCopy)) ?? d.autoCopy
+        playsSound = (try? c.decodeIfPresent(Bool.self, forKey: .playsSound)) ?? d.playsSound
+        showsNotification = (try? c.decodeIfPresent(Bool.self, forKey: .showsNotification)) ?? d.showsNotification
+        showsElapsedTime = (try? c.decodeIfPresent(Bool.self, forKey: .showsElapsedTime)) ?? d.showsElapsedTime
+        showsRecordedSize = (try? c.decodeIfPresent(Bool.self, forKey: .showsRecordedSize)) ?? d.showsRecordedSize
+        autoCleanup = (try? c.decodeIfPresent(Bool.self, forKey: .autoCleanup)) ?? d.autoCleanup
+        retentionDays = (try? c.decodeIfPresent(Int.self, forKey: .retentionDays)) ?? d.retentionDays
+        maxStorageBytes = (try? c.decodeIfPresent(Int64.self, forKey: .maxStorageBytes)) ?? d.maxStorageBytes
+        hasCompletedOnboarding = (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? d.hasCompletedOnboarding
         recordingsFolderPath = (try? c.decodeIfPresent(String.self, forKey: .recordingsFolderPath)) ?? nil
         minimumFreeBytes = (try? c.decodeIfPresent(Int64.self, forKey: .minimumFreeBytes)) ?? d.minimumFreeBytes
         self = sanitized()

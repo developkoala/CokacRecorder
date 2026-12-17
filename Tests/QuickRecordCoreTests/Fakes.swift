@@ -30,6 +30,10 @@ final class FakeRecording: ActiveRecording {
     private(set) var stopCalls = 0
     private(set) var cancelCalls = 0
     weak var owner: FakeRecorder?
+    /// What the recording output reports as written so far; nil to make the coordinator
+    /// read the file instead.
+    var bytesSoFar: Int64?
+    var recordedBytes: Int64? { bytesSoFar }
 
     init(request: RecordingRequest, stopBehavior: StopBehavior) {
         self.request = request

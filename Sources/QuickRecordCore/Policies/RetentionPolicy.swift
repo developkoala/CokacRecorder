@@ -37,7 +37,7 @@ public struct RetentionPolicy: Equatable, Sendable {
         for item in oldestFirst where canDelete(item) && now.timeIntervalSince(item.createdAt) > maxAge {
             delete(item)
         }
-        for item in oldestFirst where total > maxTotalBytes && canDelete(item) {
+        for item in oldestFirst where total >= maxTotalBytes && canDelete(item) {
             delete(item)
         }
         return Plan(deletions: deletions, remainingBytes: total, isWithinLimit: total < maxTotalBytes)

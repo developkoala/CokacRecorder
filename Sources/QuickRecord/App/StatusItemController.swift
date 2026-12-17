@@ -83,8 +83,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             case .recording(let info):
                 image = recordingSymbol()
                 label = L(ko: "CokacRecorder: 녹화 중", en: "CokacRecorder: recording", ja: "CokacRecorder: 録画中", zh: "CokacRecorder：正在录制")
+                var parts: [String] = []
                 if settings.settings.showsElapsedTime {
-                    title = " " + Self.elapsedText(since: info.startedAt)
+                    parts.append(Self.elapsedText(since: info.startedAt))
+                }
+                if settings.settings.showsRecordedSize, let bytes = coordinator.recordedBytes {
+                    parts.append(ByteFormat.string(bytes))
+                }
+                if !parts.isEmpty {
+                    title = " " + parts.joined(separator: " · ")
                 }
             case .finalizing:
                 image = symbol("arrow.down.circle", label: L(ko: "저장 중", en: "Saving", ja: "保存中", zh: "正在保存"))
@@ -95,7 +102,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
         }
 
-        // Same width as the idle icon unless the user turned on the elapsed time:
+        // Same width as the idle icon unless the user turned on the elapsed time or size:
         // a wider item can be hidden by macOS when the menu bar is full.
         statusItem.length = title.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
         button.image = image
@@ -210,7 +217,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         recentItem.submenu = recentMenu
         menu.addItem(recentItem)
-        menu.addItem(action(L(ko: "녹화 폴더 열기", en: "Open Recordings Folder", ja: "録画フォルダを開く", zh: "打开录制文件夹"), #selector(openFolder)))
+        let folderItem = action(L(ko: "녹화 폴더 열기", en: "Open Recordings Folder", ja: "録画フォルダを開く", zh: "打开录制文件夹"), #selector(openFolder))
+        // Shows the global ⌃⌥⌘F (`KeyCombo.openFolder`) next to the item.
+        folderItem.keyEquivalent = "f"
+        folderItem.keyEquivalentModifierMask = [.control, .option, .command]
+        menu.addItem(folderItem)
         menu.addItem(.separator())
 
         let settingsItem = action(L(ko: "설정…", en: "Settings…", ja: "設定…", zh: "设置…"), #selector(openSettings))
@@ -230,7 +241,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         switch phase {
         case .idle, .failed: return L(ko: "대기 중", en: "Ready", ja: "待機中", zh: "就绪")
         case .preparing: return L(ko: "녹화 준비 중…", en: "Preparing…", ja: "準備中…", zh: "正在准备…")
-        case .recording(let info): return L(ko: "녹화 중 · \(Self.elapsedText(since: info.startedAt))", en: "Recording · \(Self.elapsedText(since: info.startedAt))", ja: "録画中 · \(Self.elapsedText(since: info.startedAt))", zh: "正在录制 · \(Self.elapsedText(since: info.startedAt))")
+        case .recording(let info):
+            var progress = Self.elapsedText(since: info.startedAt)
+            if let bytes = coordinator.recordedBytes { progress += " · " + ByteFormat.string(bytes) }
+            return L(ko: "녹화 중 · \(progress)", en: "Recording · \(progress)", ja: "録画中 · \(progress)", zh: "正在录制 · \(progress)")
         case .finalizing: return L(ko: "파일 저장 및 확인 중…", en: "Saving and checking the file…", ja: "ファイルを保存・確認中…", zh: "正在保存并检查文件…")
         }
     }
@@ -331,7 +345,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openFolder() {
-        NSWorkspace.shared.open(coordinator.store.recordingsDirectory)
+        coordinator.store.revealNewestInFinder()
     }
 
     private func showMissingFileAlert() {
